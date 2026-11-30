@@ -3166,14 +3166,17 @@ def _normalize_pack_material_category(raw_category):
     return 'etc'
 
 
-def _filter_selected_variant_bom_rows(rows):
+_VARIANT_MATERIAL_FIELDS = {
+    '실리카': 'selected_silica_material_id',
+    '파우치': 'selected_pouch_material_id',
+}
+
+
+def _filter_selected_variant_bom_rows(rows, selections=None):
     if not rows:
         return []
 
-    selected_fields = {
-        '실리카': 'selected_silica_material_id',
-        '파우치': 'selected_pouch_material_id',
-    }
+    selected_fields = _VARIANT_MATERIAL_FIELDS
     selected_map = {category: {} for category in selected_fields}
     material_maps = {category: defaultdict(list) for category in selected_fields}
     for row in rows:
@@ -3194,7 +3197,7 @@ def _filter_selected_variant_bom_rows(rows):
     effective_maps = {category: {} for category in selected_fields}
     for category, product_materials in material_maps.items():
         for product_id, material_ids in product_materials.items():
-            selected_id = int(selected_map[category].get(product_id) or 0)
+            selected_id = (selections or {}).get(category) or selected_map[category].get(product_id, 0)
             if selected_id in material_ids:
                 effective_maps[category][product_id] = selected_id
             elif material_ids:
@@ -3212,6 +3215,50 @@ def _filter_selected_variant_bom_rows(rows):
                 continue
         filtered.append(row_dict)
     return filtered
+
+
+def _get_register_variant_groups(cursor, production_id, bom_rows):
+    options_by_category = defaultdict(dict)
+    for bom in bom_rows:
+        category = (bom['material_category'] or '').strip()
+        if category in _VARIANT_MATERIAL_FIELDS and bom['material_id']:
+            options_by_category[category].setdefault(bom['material_id'], bom)
+    groups = {
+        category: {'options': options, 'usage': [], 'form_field': f'register_{_VARIANT_MATERIAL_FIELDS[category]}'}
+        for category, options in options_by_category.items()
+        if len(options) > 1
+    }
+    if not groups:
+        return groups
+
+    usage_rows = cursor.execute(
+        '''
+        SELECT pmu.id, pmu.material_id, m.category
+        FROM production_material_usage pmu
+        JOIN materials m ON m.id = pmu.material_id
+        WHERE pmu.production_id = ?
+        ''',
+        (production_id,),
+    ).fetchall()
+    for row in usage_rows:
+        group = groups.get((row['category'] or '').strip())
+        if group and row['material_id'] in group['options']:
+            group['usage'].append(dict(row))
+
+    for category, group in groups.items():
+        options = group['options']
+        first_option = next(iter(options.values()))
+        default_id = first_option[_VARIANT_MATERIAL_FIELDS[category]]
+        used_ids = {row['material_id'] for row in group['usage']}
+        group['selected'] = (
+            next(iter(used_ids)) if len(used_ids) == 1
+            else (default_id if default_id in options else first_option['material_id'])
+        )
+    return groups
+
+
+def _register_variant_selections(groups):
+    return {category: group['selected'] for category, group in groups.items()}
 
 
 def _normalize_set_item_type(raw_value, category=''):
@@ -9556,14 +9603,20 @@ def production_detail(production_id):
         ]
 
     # ??癒?삺 ??????곷열 ?類ㅼ뵥
+    register_mode = _is_register_entry_mode(production.get('entry_mode'))
+    if register_mode:
+        # Keep detail initialization and register saves from inserting competing usage rows.
+        begin_db_transaction(conn, mode='IMMEDIATE')
     cursor.execute('SELECT COUNT(*) as count FROM production_material_usage WHERE production_id = ?', (production_id,))
     usage_count = cursor.fetchone()['count']
 
     active_bom_mats = []
+    register_variant_groups = {}
     if usage_count > 0:
         cursor.execute(
             '''
             SELECT b.product_id, b.material_id, b.component_product_id, b.quantity_per_box,
+                   m.name AS material_name, m.unit, m.code AS material_code,
                    COALESCE(m.category, '') AS material_category,
                    COALESCE(p.selected_silica_material_id, 0) AS selected_silica_material_id,
                    COALESCE(p.selected_pouch_material_id, 0) AS selected_pouch_material_id
@@ -9575,12 +9628,22 @@ def production_detail(production_id):
             ''',
             (production['product_id'],),
         )
-        active_bom_mats = _filter_selected_variant_bom_rows(cursor.fetchall())
+        bom_rows = cursor.fetchall()
+        if register_mode:
+            register_variant_groups = _get_register_variant_groups(cursor, production_id, bom_rows)
+        active_bom_mats = _filter_selected_variant_bom_rows(
+            bom_rows, _register_variant_selections(register_variant_groups),
+        )
         allowed_material_ids = {
             int(row.get('material_id') or 0)
             for row in active_bom_mats
             if int(row.get('material_id') or 0) > 0
         }
+        allowed_material_ids.update(
+            row['material_id']
+            for group in register_variant_groups.values()
+            for row in group['usage']
+        )
         allowed_component_product_ids = {
             int(row.get('component_product_id') or 0)
             for row in active_bom_mats
@@ -9612,6 +9675,10 @@ def production_detail(production_id):
         # Preserve completed usage for inventory rollback.
         if stale_usage_ids and production['status'] != done_status:
             stale_placeholders = ','.join(['?'] * len(stale_usage_ids))
+            cursor.execute(
+                f'DELETE FROM production_register_material_lots WHERE production_usage_id IN ({stale_placeholders})',
+                stale_usage_ids,
+            )
             cursor.execute(
                 f'DELETE FROM production_material_usage WHERE id IN ({stale_placeholders})',
                 stale_usage_ids,
@@ -9655,7 +9722,6 @@ def production_detail(production_id):
                     ''',
                     (production_id, bom.get('material_id'), bom.get('component_product_id'), expected_qty),
                 )
-            conn.commit()
 
     # ??癒?삺 ?????깆뵠 ??곸몵筌?BOM 疫꿸퀡而??곗쨮 ?癒?짗 ??밴쉐 (??癒?삺筌? ?癒?겧??????癒? ?醫뤾문)
     if usage_count == 0 and production:
@@ -9663,7 +9729,8 @@ def production_detail(production_id):
 
         cursor.execute(
             '''
-            SELECT b.*, m.name as material_name, m.unit, m.category,
+            SELECT b.*, m.name as material_name, m.unit, m.code AS material_code,
+                   m.category AS material_category,
                    cp.name as component_product_name,
                    cp.code as component_product_code,
                    b.product_id,
@@ -9677,7 +9744,10 @@ def production_detail(production_id):
         ''',
             (production['product_id'],),
         )
-        bom_mats = _filter_selected_variant_bom_rows(cursor.fetchall())
+        bom_rows = cursor.fetchall()
+        if register_mode:
+            register_variant_groups = _get_register_variant_groups(cursor, production_id, bom_rows)
+        bom_mats = _filter_selected_variant_bom_rows(bom_rows)
 
         for bom in bom_mats:
             exact_qty = float(bom['quantity_per_box']) * planned
@@ -9690,8 +9760,6 @@ def production_detail(production_id):
             ''',
                 (production_id, bom.get('material_id'), bom.get('component_product_id'), expected_qty),
             )
-
-        conn.commit()
 
     # ??癒?삺 ??????곷열 鈺곌퀬??
     cursor.execute(
@@ -9723,6 +9791,7 @@ def production_detail(production_id):
         (production_id,),
     )
     material_usage = [dict(row) for row in cursor.fetchall()]
+    conn.commit()
     if production['status'] == done_status and usage_count > 0:
         # A removed BOM row with no recorded use is only an obsolete estimate.
         # Keep actual usage visible as part of the completed production history.
@@ -9771,8 +9840,38 @@ def production_detail(production_id):
     # 라이트 생산 모드는 기능을 다시 공개할 때까지 일시적으로 숨긴다.
     # 이전에 저장된 작업장 설정이 있어도 상세 화면은 일반 관리 방식으로 연다.
     material_management_disabled = False
+    register_variant_groups = {
+        category: group for category, group in register_variant_groups.items()
+        if len(group['usage']) <= 1
+    }
+    if not (
+        has_workplace_access
+        and (production['status'] != done_status or edit_completed)
+        and get_effective_user_role(session['user'], viewer_workplace) in ('admin', 'production')
+    ):
+        register_variant_groups = {}
+    variant_items = {
+        material_id: (category, bom)
+        for category, group in register_variant_groups.items()
+        for material_id, bom in group['options'].items()
+    }
+    existing_material_ids = {row['material_id'] for row in material_usage}
+    variant_usage = [
+        {
+            'id': -material_id,
+            'material_id': material_id,
+            'material_name': bom['material_name'],
+            'material_code': bom['material_code'],
+            'category': category,
+            'unit': bom['unit'] or '-',
+            'expected_quantity': math.ceil(float(bom['quantity_per_box'] or 0) * quantity_basis_boxes * 100) / 100,
+        }
+        for material_id, (category, bom) in variant_items.items()
+        if material_id not in existing_material_ids
+    ]
+    display_usage = material_usage + variant_usage
     workplace_stock_map = {}
-    material_ids = [int(row.get('material_id') or 0) for row in material_usage if int(row.get('material_id') or 0) > 0]
+    material_ids = [int(row['material_id']) for row in display_usage if row.get('material_id')]
     component_product_ids = [
         int(row.get('component_product_id') or 0)
         for row in material_usage
@@ -9833,7 +9932,7 @@ def production_detail(production_id):
                     float(set_component_stock_map[component_product_id] or 0),
                     0.0,
                 )
-    for row in material_usage:
+    for row in display_usage:
         row['base_sort_key'] = _get_production_material_sort_key(row)
         material_id = row.get('material_id')
         component_product_id = row.get('component_product_id')
@@ -9856,7 +9955,7 @@ def production_detail(production_id):
     # 동일 부자재/포장재의 최근 등록모드 lot 정보를 다음 등록 입력의 기본값으로
     # 제안한다. 현재 생산건에 이미 입력한 값이 있으면 그 값을 우선한다.
     if _is_register_entry_mode(production.get('entry_mode')):
-        for row in material_usage:
+        for row in display_usage:
             material_id = int(row.get('material_id') or 0)
             if material_id <= 0:
                 continue
@@ -9889,7 +9988,7 @@ def production_detail(production_id):
     detail_material_usage = material_usage
     if _is_register_entry_mode(production.get('entry_mode')):
         grouped_material_usage = {}
-        for row in material_usage:
+        for row in display_usage:
             material_id = int(row.get('material_id') or 0)
             component_product_id = int(row.get('component_product_id') or 0)
             group_key = None
@@ -9927,6 +10026,13 @@ def production_detail(production_id):
             entry['actual_quantity'] = actual_qty
             entry['loss_quantity'] = round(actual_qty - expected_qty, 4)
             entry['yield_rate'] = round(expected_qty / actual_qty * 100, 2) if actual_qty > 0 and expected_qty > 0 else None
+            if entry.get('material_id') in variant_items:
+                material_id = entry['material_id']
+                category, bom = variant_items[material_id]
+                entry['id'] = -material_id
+                entry['variant_category'] = category
+                entry['variant_selected'] = register_variant_groups[category]['selected'] == material_id
+                entry['variant_quantity_per_box'] = float(bom['quantity_per_box'] or 0)
         raw_usage_rows = [
             dict(row)
             for row in material_usage
@@ -10171,6 +10277,7 @@ def production_detail(production_id):
         has_workplace_access=has_workplace_access,
         material_usage=material_usage,
         detail_material_usage=detail_material_usage,
+        register_variant_groups=register_variant_groups,
         material_management_disabled=material_management_disabled,
         material_management_mode_feature_enabled=False,
         bom_raw_items=bom_raw_items,
@@ -10306,7 +10413,12 @@ def edit_production_plan(production_id):
             ''',
             (production['product_id'],),
         )
-        for bom in _filter_selected_variant_bom_rows(cursor.fetchall()):
+        bom_rows = cursor.fetchall()
+        variant_groups = (
+            _get_register_variant_groups(cursor, production_id, bom_rows)
+            if _is_register_entry_mode(production.get('entry_mode')) else {}
+        )
+        for bom in _filter_selected_variant_bom_rows(bom_rows, _register_variant_selections(variant_groups)):
             expected_qty = math.ceil(float(bom['quantity_per_box'] or 0) * planned_boxes * 100) / 100
             if bom.get('material_id'):
                 cursor.execute(
@@ -10961,9 +11073,8 @@ def update_production_usage(production_id):
             _sync_register_mode_work_day(cursor, effective_production_date, work_time, production_id)
 
         # 1. ??쇱젫 獄쏅벡????롮쨮 ??됯맒?????????疫꿸퀣??usage ??낅쑓??꾨뱜
-        if actual_boxes > 0:
-            import math
-
+        register_variant_usage_ids = {}
+        if actual_boxes > 0 or skip_stock_impact:
             cursor.execute(
                 '''
                 SELECT b.product_id, b.material_id, b.raw_material_id, b.component_product_id, b.quantity_per_box,
@@ -10981,8 +11092,44 @@ def update_production_usage(production_id):
             ''',
                 (production_id,),
             )
-            bom_mats = _filter_selected_variant_bom_rows(cursor.fetchall())
+            bom_rows = cursor.fetchall()
+            variant_groups = _get_register_variant_groups(cursor, production_id, bom_rows) if skip_stock_impact else {}
+            if skip_stock_impact:
+                for category, field in _VARIANT_MATERIAL_FIELDS.items():
+                    submitted = request.form.get(f'register_{field}')
+                    if submitted is None:
+                        continue
+                    group = variant_groups.get(category)
+                    material_id = request.form.get(f'register_{field}', type=int)
+                    if not group or len(group['usage']) > 1 or material_id not in group['options']:
+                        rollback_db(conn)
+                        return "<script>alert('혼용 부자재 목록이 변경되었습니다. 새로고침 후 다시 선택해 주세요.'); window.history.back();</script>"
 
+                    usage = next(iter(group['usage']), None)
+                    if usage and usage['material_id'] == material_id:
+                        usage_id = usage['id']
+                    else:
+                        if usage:
+                            cursor.execute(
+                                'DELETE FROM production_register_material_lots WHERE production_usage_id = ?',
+                                (usage['id'],),
+                            )
+                            cursor.execute('DELETE FROM production_material_usage WHERE id = ?', (usage['id'],))
+                        bom = group['options'][material_id]
+                        expected = math.ceil(float(bom['quantity_per_box'] or 0) * (actual_boxes or planned_boxes) * 100) / 100
+                        cursor.execute(
+                            '''
+                            INSERT INTO production_material_usage (production_id, material_id, expected_quantity)
+                            VALUES (?, ?, ?)
+                            ''',
+                            (production_id, material_id, expected),
+                        )
+                        usage_id = cursor.lastrowid
+                    group['selected'] = material_id
+                    register_variant_usage_ids[str(-material_id)] = usage_id
+            bom_mats = _filter_selected_variant_bom_rows(bom_rows, _register_variant_selections(variant_groups))
+
+        if actual_boxes > 0:
             for bom in bom_mats:
                 exact = float(bom['quantity_per_box']) * actual_boxes
                 new_expected = math.ceil(exact * 100) / 100
@@ -11256,7 +11403,7 @@ def update_production_usage(production_id):
             for key in request.form:
                 if not key.startswith('actual_mat_'):
                     continue
-                usage_id = key.replace('actual_mat_', '')
+                usage_id = key.removeprefix('actual_mat_')
                 actual_str = (request.form.get(key) or '').strip()
                 if not actual_str:
                     continue
@@ -11499,7 +11646,8 @@ def update_production_usage(production_id):
             if key.startswith('actual_mat_'):
                 if material_management_disabled:
                     continue
-                usage_id = key.replace('actual_mat_', '')
+                input_id = key.removeprefix('actual_mat_')
+                usage_id = register_variant_usage_ids.get(input_id, input_id)
                 actual_str = request.form.get(key, '').strip()
                 if not actual_str:
                     continue
@@ -11510,9 +11658,9 @@ def update_production_usage(production_id):
                     SELECT pmu.expected_quantity, pmu.material_id, pmu.component_product_id, COALESCE(m.category, '') AS category
                     FROM production_material_usage pmu
                     LEFT JOIN materials m ON pmu.material_id = m.id
-                    WHERE pmu.id = ?
+                    WHERE pmu.id = ? AND pmu.production_id = ?
                 ''',
-                    (usage_id,),
+                    (usage_id, production_id),
                 )
                 row = cursor.fetchone()
                 if not row:
@@ -11523,11 +11671,11 @@ def update_production_usage(production_id):
                 yield_rate = round(expected / actual * 100, 2) if actual > 0 and expected > 0 else None
                 register_lot_entries = []
                 if skip_stock_impact and row['material_id']:
-                    lot_quantities = request.form.getlist(f'register_lot_quantity_{usage_id}[]')
-                    lot_receiving_dates = request.form.getlist(f'register_lot_receiving_{usage_id}[]')
-                    lot_manufacture_dates = request.form.getlist(f'register_lot_manufacture_{usage_id}[]')
-                    lot_expiry_dates = request.form.getlist(f'register_lot_expiry_{usage_id}[]')
-                    lot_deferred_values = request.form.getlist(f'register_lot_deferred_{usage_id}[]')
+                    lot_quantities = request.form.getlist(f'register_lot_quantity_{input_id}[]')
+                    lot_receiving_dates = request.form.getlist(f'register_lot_receiving_{input_id}[]')
+                    lot_manufacture_dates = request.form.getlist(f'register_lot_manufacture_{input_id}[]')
+                    lot_expiry_dates = request.form.getlist(f'register_lot_expiry_{input_id}[]')
+                    lot_deferred_values = request.form.getlist(f'register_lot_deferred_{input_id}[]')
                     lot_count = max(
                         len(lot_quantities), len(lot_receiving_dates), len(lot_manufacture_dates),
                         len(lot_expiry_dates), len(lot_deferred_values),
@@ -11569,7 +11717,7 @@ def update_production_usage(production_id):
                 register_lot_deferred = (
                     skip_stock_impact
                     and (
-                        (request.form.get(f'mat_lot_deferred_{usage_id}') or '').strip() == '1'
+                        (request.form.get(f'mat_lot_deferred_{input_id}') or '').strip() == '1'
                         or (bool(register_lot_entries) and not any(not entry['deferred'] for entry in register_lot_entries))
                     )
                 )
