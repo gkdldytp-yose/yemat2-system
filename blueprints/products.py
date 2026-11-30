@@ -1,6 +1,7 @@
 ﻿from flask import Blueprint, render_template, request, redirect, url_for, session, send_file
 import sqlite3
 
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from fractions import Fraction
 from pathlib import Path
 from uuid import uuid4
@@ -743,6 +744,10 @@ def product_bom(product_id):
         product = cursor.fetchone()
         silica_options = _load_product_silica_options(cursor, product_id)
         pouch_options = _load_product_pouch_options(cursor, product_id)
+        with localcontext() as context:
+            context.rounding = ROUND_HALF_UP
+            for option in silica_options + pouch_options:
+                option['display_quantity'] = format(Decimal(str(option['quantity_per_box'])), '.2f')
         effective_selected_silica_id = _resolve_effective_silica_material_id(
             product['selected_silica_material_id'] if product else None,
             silica_options,
