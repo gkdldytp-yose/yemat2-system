@@ -2,7 +2,8 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <title>일일생산관리일지</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>일일생산관리일지</title>
   <style>
     @page { size: A4; margin: 5mm; }
     html, body {
@@ -347,9 +348,9 @@
       {% set _ = raw_notes.append(r.usage_note) %}
     {% endif %}
   {% endfor %}
+    <link rel="stylesheet" href="/static/css/preview.css">
 </head>
 <body>
-  <div class="sheet">
     <div class="preview-actions">
       <div class="preview-copy">
         <div class="preview-title">생산일지 미리보기</div>
@@ -357,6 +358,9 @@
       </div>
       <button type="button" class="preview-btn" onclick="window.print()">출력</button>
     </div>
+<p class="preview-hint">표를 좌우로 밀어 나머지 열을 확인하세요.</p>
+<div class="preview-scroll" role="region" aria-label="인쇄 미리보기" tabindex="0">
+<div class="sheet">
     <div class="production-no-top">생산번호: PROD-{{ production.id }}</div>
 
     <div class="title-wrap">
@@ -639,7 +643,8 @@
     </table>
   </div>
 
-  <script>
+  </div>
+<script>
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();

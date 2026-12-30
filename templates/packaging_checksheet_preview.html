@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>포장재 입·출고 점검표</title>
     <style>
         @page { size: A4 portrait; margin: 0; }
@@ -323,6 +324,7 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="/static/css/preview.css">
 </head>
 <body>
 {% macro section_table(section_no, section_title, rows, is_incoming, section_class='page-main') %}
@@ -359,16 +361,8 @@
 </div>
 {% endmacro %}
 
-{% macro sheet_frame(show_actions=false) %}
-{% if show_actions %}
-<div class="actions">
-    <button type="button" onclick="changePreviewZoom(-0.1)">축소</button>
-    <button type="button" onclick="resetPreviewZoom()">기본</button>
-    <span id="previewZoomStatus" class="zoom-status">100%</span>
-    <button type="button" onclick="changePreviewZoom(0.1)">확대</button>
-    <button type="button" onclick="window.print()">A4 출력</button>
-</div>
-{% endif %}
+{% macro sheet_frame() %}
+
 <table>
     <colgroup>
         <col style="width:8%">
@@ -433,10 +427,10 @@
 </table>
 {% endmacro %}
 
-{% macro combined_page(show_actions=false) %}
+{% macro combined_page() %}
 <div class="sheet">
     <div class="sheet-inner">
-        {{ sheet_frame(show_actions) }}
+        {{ sheet_frame() }}
         <div class="single-page-main">
             {{ section_table(1, '입고현황', incoming_rows, true, 'single-page-section incoming') }}
             {{ section_table(2, '출고현황', outgoing_rows, false, 'single-page-section outgoing') }}
@@ -446,23 +440,34 @@
 </div>
 {% endmacro %}
 
-{% macro standalone_page(section_no, section_title, rows, is_incoming, show_actions=false) %}
+{% macro standalone_page(section_no, section_title, rows, is_incoming) %}
 <div class="sheet">
     <div class="sheet-inner">
-        {{ sheet_frame(show_actions) }}
+        {{ sheet_frame() }}
         {{ section_table(section_no, section_title, rows, is_incoming) }}
         {{ footer_table() }}
     </div>
 </div>
 {% endmacro %}
 
+
+<div class="actions">
+    <button type="button" onclick="changePreviewZoom(-0.1)">축소</button>
+    <button type="button" onclick="resetPreviewZoom()">기본</button>
+    <span id="previewZoomStatus" class="zoom-status">100%</span>
+    <button type="button" onclick="changePreviewZoom(0.1)">확대</button>
+    <button type="button" onclick="window.print()">A4 출력</button>
+</div>
+<p class="preview-hint">표를 좌우로 밀어 나머지 열을 확인하세요.</p>
+<div class="preview-scroll" role="region" aria-label="인쇄 미리보기" tabindex="0">
 {% if use_single_page_layout %}
-{{ combined_page(true) }}
+{{ combined_page() }}
 {% else %}
-{{ standalone_page(1, '입고현황', incoming_rows, true, true) }}
-{{ standalone_page(2, '출고현황', outgoing_rows, false, false) }}
+{{ standalone_page(1, '입고현황', incoming_rows, true) }}
+{{ standalone_page(2, '출고현황', outgoing_rows, false) }}
 {% endif %}
 
+</div>
 <script>
 const previewZoomStorageKey = 'packaging_checksheet_preview_zoom';
 const packagingSheets = Array.from(document.querySelectorAll('.sheet'));

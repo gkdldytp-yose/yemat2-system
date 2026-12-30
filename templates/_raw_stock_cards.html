@@ -1,0 +1,114 @@
+{% macro quantity(value) -%}
+    {{ '{:,.2f}'.format(value or 0).rstrip('0').rstrip('.') }}속
+{%- endmacro %}
+
+{% macro metrics(items) -%}
+{{ {'kinds':items|length,'item_count':items|sum(attribute='item_count'),'total_stock_sum':items|sum(attribute='total_stock_sum'),'used_quantity_sum':items|sum(attribute='used_quantity_sum'),'available':items|sum(attribute='available'),'low':items|sum(attribute='low')}|tojson|forceescape }}
+{%- endmacro %}
+
+{% macro groups(items, completed, can_manage, return_url) %}
+{% if items %}
+<div class="stock-browser">
+    <aside class="stock-index" aria-label="원초별 조회">
+        <div class="rs-index-title">원초 종류별 현황 <small>{{ '사용량' if completed else '가용 재고' }} · {{ items|length }}종</small></div>
+        <button type="button" data-metrics="{{ metrics(items) }}" data-stock-choice="" aria-pressed="true" onclick="selectStockGroup(this, '')">
+            <strong>전체 원초</strong><span>{{ quantity(items|sum(attribute='used_quantity_sum' if completed else 'available')) }}</span>
+        </button>
+        {% for group in items %}
+        <button type="button" class="stock-tone-{{ group.color_index }}" data-metrics="{{ metrics([group]) }}" data-stock-choice="{{ group.group_key }}" aria-pressed="false" onclick="selectStockGroup(this, this.dataset.stockChoice)">
+            <span class="stock-code">{{ group.code }}</span>
+            <strong>{{ group.name }}</strong>
+            <span>{{ group.item_count }}로트 · <b>{{ quantity(group.used_quantity_sum if completed else group.available) }}</b></span>
+        </button>
+        {% endfor %}
+    </aside>
+    <select aria-label="원초별 조회" onchange="selectStockGroup(this, this.value)">
+        <option value="">전체 원초 · {{ items|length }}종</option>
+        {% for group in items %}
+        <option value="{{ group.group_key }}">{{ group.code }} · {{ group.name }} ({{ group.item_count }}개 로트)</option>
+        {% endfor %}
+    </select>
+    <div class="stock-results">
+{% for group in items %}
+<section class="raw-stock-group stock-tone-{{ group.color_index }}" data-stock-group="{{ group.group_key }}" aria-label="{{ group.name }} {{ group.code }}">
+    <header class="raw-stock-group-head">
+        <div class="stock-title"><span class="stock-code">{{ group.code }}</span><h3>{{ group.name }}</h3><span>{{ group.item_count }}개 로트</span></div>
+        <div class="stock-total">
+            <span>총재고 {{ quantity(group.total_stock_sum) }}</span>
+            {% if not completed %}<span>사용량 {{ quantity(group.used_quantity_sum) }}</span>{% endif %}
+            <strong>{{ '사용량' if completed else '현재고' }} {{ quantity(group.used_quantity_sum if completed else group.available) }}</strong>
+        </div>
+    </header>
+    <div class="raw-stock-lots">
+        {% for rm in group['items'] %}
+        {% set completed = rm.is_done %}
+        {% set lot_name = rm.ja_ho or rm.car_number or '미등록' %}
+        <article class="raw-stock-lot" data-lot-id="{{ rm.id }}">
+            <span class="rs-status {{ 'rs-finished' if completed }}">{{ rm.state_label }}</span>
+            <div class="raw-stock-identity">
+                <h4><span>{{ '완료일' if completed else '입고일' }}</span> {{ (rm.done_date if completed else rm.receiving_date) or '미기록' }}</h4>
+                <strong>자호 {{ lot_name }}</strong>
+                <dl class="raw-stock-meta raw-stock-facts">
+                    {% if completed %}<div><dt>입고일</dt><dd>{{ rm.receiving_date or '–' }}</dd></div>{% endif %}
+                    <div><dt>공급처</dt><dd>{{ rm.supplier_name or '–' }}</dd></div>
+                    <div><dt>박스당</dt><dd>{{ rm.sheets_per_sok or 0 }}속</dd></div>
+                </dl>
+            </div>
+            <dl class="raw-stock-numbers">
+                <div><dt>총재고</dt><dd>{{ quantity(rm.total_stock_value) }}</dd></div>
+                <div><dt>사용량</dt><dd>{{ quantity(rm.used_quantity_value) }}</dd></div>
+                <div class="raw-stock-primary {{ rm.stock_color if not completed }}">
+                    <dt>현재고</dt><dd>{{ quantity(rm.current_stock_value) }}</dd>
+                </div>
+            </dl>
+            <div class="raw-stock-state">
+                {% if completed %}
+
+
+                {% if rm.done_note %}<p>{{ rm.done_note }}</p>{% endif %}
+                {% else %}
+                <span class="raw-stock-tag {{ rm.stock_color }}">{{ '재고 양호' if rm.stock_color == 'good' else ('보충 주의' if rm.stock_color == 'warn' else '재고 확인 필요') }}</span>
+                {% if rm.total_stock_value > 0 %}
+                <meter class="{{ rm.stock_color }}" min="0" max="100" value="{{ [[rm.stock_percent, 0]|max, 100]|min }}" aria-label="잔량 비율"></meter>
+                <span class="raw-stock-meta">잔량 {{ rm.stock_percent }}%</span>
+                {% endif %}
+                {% endif %}
+            </div>
+            <div class="raw-stock-actions">
+                <button type="button" class="raw-stock-open" onclick="openRawLotModal({{ rm.id }})">로트 상세</button>
+                <button type="button" onclick="showLogs({{ rm.id }}, {{ rm.name|tojson|forceescape }})">입출고 내역</button>
+                {% if can_manage %}
+                {% if not completed %}
+                <button type="button" onclick="showReceive({{ rm.id }}, {{ rm.name|tojson|forceescape }}, {{ rm.current_stock_value }}, {{ (rm.car_number or '')|tojson|forceescape }}, {{ (rm.receiving_date or '')|tojson|forceescape }})">입고</button>
+                <button type="button" onclick="showExport({{ rm.id }}, {{ rm.name|tojson|forceescape }}, {{ rm.current_stock_value }}, {{ (rm.car_number or '')|tojson|forceescape }})">반출</button>
+                {% endif %}
+                <details class="raw-stock-more">
+                    <summary>관리</summary>
+                    <div>
+                        <button type="button" data-raw-id="{{ rm.id }}" data-raw-name="{{ rm.name }}" data-raw-code="{{ rm.code or '' }}" data-raw-supplier="{{ rm.supplier_name or '' }}" data-raw-sheets="{{ rm.sheets_per_sok or 0 }}" data-raw-receiving="{{ rm.receiving_date or '' }}" data-raw-ja-ho="{{ lot_name if lot_name != '미등록' else '' }}" data-raw-total-stock="{{ rm.total_stock_value }}" data-raw-current-stock="{{ rm.current_stock_value }}" onclick="openRawBasicEditModal(this)">수정</button>
+                        <button type="button" onclick="openRawChecksheet({{ rm.id }})">점검표</button>
+                        {% if completed and rm.done_kind == 'export' and rm.export_log_id %}
+                        <form method="POST" action="/raw-materials/{{ rm.id }}/export-cancel/{{ rm.export_log_id }}" onsubmit="return confirm('이 반출 완료 건을 취소할까요? 반출 수량은 원초 재고로 돌아갑니다.')">
+                            <input type="hidden" name="next" value="{{ return_url }}">
+                            <button type="submit" class="raw-stock-danger">반출 취소</button>
+                        </form>
+                        {% elif not completed %}
+                        <form method="POST" action="/raw-materials/{{ rm.id }}/delete" onsubmit="return confirm('이 로트를 삭제할까요? 생산 기록이나 사용 항목이 있으면 삭제할 수 없습니다. BOM에 등록된 경우 해당 연결도 제거됩니다.')">
+                            <button type="submit" class="raw-stock-danger">삭제</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </details>
+                {% endif %}
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+</section>
+{% endfor %}
+    </div>
+</div>
+{% else %}
+<p class="raw-stock-empty">{{ '조회 조건에 맞는 완료 원초가 없습니다.' if completed else '조회 조건에 맞는 원초가 없습니다.' }}</p>
+{% endif %}
+{% endmacro %}

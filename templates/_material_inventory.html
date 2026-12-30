@@ -1,0 +1,137 @@
+<div id="materialsListCard" class="mi">
+    <div class="mi-metrics">
+        {% for key,label,symbol in [('all','전체 부자재','⬡'),('normal','정상 재고','✓'),('low','부족 재고','!'),('order','불출 필요','↓')] %}
+        <button type="button" data-mi="{{ key }}" class="{{ key }}">
+            <i aria-hidden="true">{{ symbol }}</i><span>{{ label }}<strong><b data-count></b> 품목</strong></span>
+        </button>
+        {% endfor %}
+        <div class="mi-stock"><i aria-hidden="true">▤</i><span>총 재고 <select id="mi-unit" aria-label="총 재고 및 월 사용량 표시 단위"></select><strong id="mi-stock"></strong></span></div>
+        <div class="mi-use" title="{{ inventory_month }} 현재 작업장의 완료 생산 기준"><i aria-hidden="true">▦</i><span>{{ inventory_month[5:]|int }}월 사용량<strong id="mi-used"></strong></span></div>
+    </div>
+    <form method="GET" action="{{ url_for('materials.materials') }}" id="materialsFilterForm">
+        <input type="hidden" name="stock_status" value="{{ stock_filter }}">
+        {% if shortage_ids %}<input type="hidden" name="shortage_ids" value="{{ shortage_ids }}">{% endif %}
+        <input type="hidden" name="show_all_stock" value="{{ '1' if selected_show_all_stock else '0' }}" id="showAllStockInput">
+            <div>
+                <label for="materialSearchField">검색 기준</label>
+                <select id="materialSearchField" name="material_search_field">
+                    <option value="all" {% if selected_material_search_field == 'all' %}selected{% endif %}>전체</option>
+                    <option value="code" {% if selected_material_search_field == 'code' %}selected{% endif %}>코드</option>
+                    <option value="name" {% if selected_material_search_field == 'name' %}selected{% endif %}>품명</option>
+                    <option value="supplier" {% if selected_material_search_field == 'supplier' %}selected{% endif %}>거래처</option>
+                    <option value="category" {% if selected_material_search_field == 'category' %}selected{% endif %}>분류</option>
+                    <option value="spec" {% if selected_material_search_field == 'spec' %}selected{% endif %}>규격</option>
+                    <option value="unit"  {% if selected_material_search_field == 'unit' %}selected{% endif %}>단위</option>
+                </select>
+            </div>
+            <div>
+                <label for="materialTypeFilter">대분류</label>
+                <select id="materialTypeFilter" name="material_type">
+                    <option value="all" {% if selected_material_type == 'all' %}selected{% endif %}>전체</option>
+                    <option value="raw_like" {% if selected_material_type == 'raw_like' %}selected{% endif %}>원재료성 자재</option>
+                    <option value="material_only" {% if selected_material_type == 'material_only' %}selected{% endif %}>일반 부자재</option>
+                </select>
+            </div>
+            <div>
+                <label for="materialCategoryFilter">세부 분류</label>
+                <select id="materialCategoryFilter" name="category">
+                    <option value="">전체 분류</option>
+                    {% for cat in categories if cat and cat.strip() %}
+                    <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="productBomFilter">상품 연계</label>
+                <select id="productBomFilter" name="product_id">
+                    <option value="">전체 상품</option>
+                    {% for product in filter_products %}
+                    <option value="{{ product.id }}" {% if selected_product_id == (product.id|string) %}selected{% endif %}>{{ product.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="materialSearchKeyword">키워드 검색</label>
+                <input id="materialSearchKeyword" type="text" name="search" class="search-input" lang="ko" inputmode="text" placeholder="부자재명, 코드, 규격 · 쉼표로 AND 검색" value="{{ search_keyword or '' }}">
+            </div>
+            
+        <div class="mi-actions">
+            <button class="mi-primary" type="submit">검색</button>
+            <a href="{{ url_for('materials.materials') }}" id="materialsFilterReset">초기화</a>
+        </div>
+    </form>
+    <div class="mi-tools">
+        <div class="mi-tabs" role="group" aria-label="재고 상태">
+            {% for key,label in stock_labels.items() %}
+            <button type="button" data-mi="{{ key }}">{{ label }} <b data-count></b></button>
+            {% endfor %}
+        </div>
+        <details>
+            <summary>집계 기준</summary>
+            <div>기본 목록에는 현재 작업장 재고가 있거나 최소 재고·생산 필요량이 있는 품목만 표시합니다. 검색어는 쉼표로 나누면 모두 일치하는 항목을 찾습니다. 상단 수치는 검색 결과 기준입니다.<br>
+            총 재고는 폐기 로트를 제외한 전체 보관 위치의 잔량이며 월 사용량은 현재 작업장의 완료 생산 기록 기준입니다. 단위를 선택하면 두 합계의 표시 단위가 바뀝니다.<br>
+            최소 재고와 예정·진행 중 생산의 BOM 필요량 중 큰 값을 기준으로 작업장 재고가 모자라면 ‘부족’, 전체 재고도 모자라면 ‘불출 필요’입니다. 불출 요청은 상단의 불출 / 반출에서 등록할 수 있습니다.</div>
+        </details>
+        <button type="button" onclick="toggleMaterialShowAllStock()">{{ '재고·필요량 있는 품목만' if selected_show_all_stock else '작업장 재고 전체 보기' }}</button>
+    </div>
+    <table id="mi-table">
+        <thead><tr>
+            {% for label, sort_type in [('코드','text'),('부자재명','text'),('대분류','text'),('세부 분류','text'),
+                (current_workplace ~ ' 재고','number'),('총재고','number'),('최소 재고','number'),('상태','status')] %}
+            <th scope="col"><button type="button" class="mi-sort" data-sort="{{ sort_type }}"><span>{{ label }}</span><span aria-hidden="true"></span></button></th>
+            {% endfor %}
+            <th scope="col">관리</th>
+        </tr></thead>
+        <tbody>
+        {% for m in materials %}
+        <tr class="{{ m.stock_state }}" data-state="{{ m.stock_state }}" data-unit="{{ m.unit or '미지정' }}" data-total="{{ m.total_stock }}" data-used="{{ m.month_used }}">
+            <td data-label="코드">{{ m.code or '–' }}</td>
+            <td data-label="부자재명" data-sort-value="{{ m.name }}"><button type="button" class="mi-name" onclick="openMaterialDetailModal({{ m.id }})">{{ m.name }}</button>
+                {% if m.supplier_name %}<small>{{ m.supplier_name }}</small>{% endif %}</td>
+            <td data-label="대분류"><span class="mi-kind">{{ m.kind }}</span></td>
+            <td data-label="세부 분류">{{ m.category or '–' }}</td>
+            <td data-label="{{ current_workplace }} 재고" data-sort-value="{{ m.workplace_stock }}"><strong>{{ '{:,.1f}'.format(m.workplace_stock) }} {{ m.unit }}</strong></td>
+            <td data-label="총재고" data-sort-value="{{ m.total_stock }}">{{ '{:,.1f}'.format(m.total_stock) }} {{ m.unit }}</td>
+            <td data-label="최소 재고" data-sort-value="{{ m.min_stock }}">{{ '{:,.2f}'.format(m.min_stock).rstrip('0').rstrip('.') }} {{ m.unit }}
+                {% if m.required_qty %}<small>필요 {{ '{:,.1f}'.format(m.required_qty) }} {{ m.unit }}</small>{% endif %}</td>
+            <td data-label="상태" data-sort-value="{{ m.stock_label }}"><span class="mi-status">{{ m.stock_label }}</span>
+                {% if m.short_qty %}<small>부족 {{ '{:,.2f}'.format(m.short_qty).rstrip('0').rstrip('.') }} {{ m.unit }}</small>{% endif %}
+            </td>
+            <td>
+            <div class="mi-actions">
+            <button type="button" class="mi-detail" onclick="openMaterialDetailModal({{ m.id }});">상세</button>
+            {% if can_manage_material_master %}
+            <button
+                type="button"
+                class="js-open-edit"
+                data-id="{{ m.id }}"
+                data-code="{{ m.code or '' }}"
+                data-name="{{ m.name or '' }}"
+                data-category="{{ m.category or '' }}"
+                data-unit="{{ m.unit or '' }}"
+                data-spec="{{ m.spec or '' }}"
+                data-upper-unit="{{ m.upper_unit or '' }}"
+                data-upper-unit-qty="{{ m.upper_unit_qty if m.upper_unit_qty is not none else '' }}"
+                data-workplace-stock="{{ m.workplace_stock }}"
+                data-total-stock="{{ m.total_stock }}"
+                data-min-stock="{{ m.min_stock }}"
+                data-supplier-id="{{ m.supplier_id or 0 }}"
+                data-moq="{{ m.moq if m.moq is not none else 0 }}"
+                data-workplace="{{ m.workplace or '' }}">
+                수정
+            </button>
+            <form method="POST" action="{{ url_for('materials.delete_material', material_id=m.id) }}"
+                data-label="{{ m.name }}" onsubmit="return confirm(this.dataset.label + ' 자재를 삭제할까요? BOM 또는 생산 기록이 있으면 삭제할 수 없습니다.')" >
+                <button type="submit" class="mi-delete">삭제</button>
+            </form>
+            {% endif %}
+            </div>
+
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <p id="mi-empty" hidden>조건에 맞는 부자재가 없습니다. 검색 조건을 바꾸거나 작업장 재고 전체 보기를 선택하세요.</p>
+</div>
+<script src="/static/material-inventory.js" defer></script>

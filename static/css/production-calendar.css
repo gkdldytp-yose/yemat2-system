@@ -1,0 +1,181 @@
+main:has(#pc-shell){width:calc(100% - 34px);max-width:2000px;padding:0;margin:12px auto}
+#pc-shell{
+    --pc-bg:#fff;--pc-cell:#fff;--pc-head:#edf3fb;--pc-border:#bccde1;--pc-card:#f0f5fc;
+    --pc-band:#deeafa;--pc-red:#bd3456;--pc-blue:#1264b7;--pc-off:#fff1f4;
+    display:contents;color:var(--text-primary);line-height:1.4;font-variant-numeric:tabular-nums
+}
+html[data-theme=dark] body:has(#pc-shell){background:#060f1c}
+html[data-theme=dark] #pc-shell{
+    --pc-bg:#081222;--pc-cell:#0a1423;--pc-head:#152237;--pc-border:#364962;--pc-card:#101c2e;
+    --pc-band:#1e304a;--pc-red:#ff7896;--pc-blue:#42b6ff;--pc-off:#2c1b2b;color:#f5f8ff
+}
+#pc-shell :is(button,a){display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    border:1px solid var(--pc-border);border-radius:8px;background:var(--pc-card);color:inherit;
+    font:inherit;font-weight:650;cursor:pointer;text-decoration:none;min-height:34px;padding:5px 10px}
+#pc-shell svg{flex:none}
+#pc-shell :is(button,a):hover{border-color:var(--pc-blue);color:var(--pc-blue)}
+#pc-shell :is(.pc-primary,[aria-pressed=true],[aria-selected=true]){color:white;background:linear-gradient(115deg,#0872e5,#005fcf);border-color:#34bbff;box-shadow:inset 0 0 0 1px #ffffff30}
+.pc-title,.pc-tools,.pc-tools>div,.pc-period strong,.pc-side h3,.pc-summary>div,.pc-top,.pc-qty,.pc-labels{display:flex;align-items:center;gap:8px}
+.pc-title{grid-column:1/-1;gap:20px;padding-left:17px}
+#pc-shell .pc-title h1{margin:0;font-size:26px;letter-spacing:-1px;color:inherit}
+.pc-title span{font-size:13px;color:var(--text-secondary)}
+#pc-shell .pc-title a{margin-left:auto;font-size:14px;padding:7px 15px}
+.pc-side{grid-column:2;grid-row:2;display:grid;gap:16px;font-size:13px}
+#pc-shell section{background:var(--pc-bg);border:1px solid var(--pc-border);border-radius:15px;overflow:hidden;min-width:0}
+#pc-shell .pc-side section{padding:9px;background:linear-gradient(135deg,var(--pc-bg),var(--pc-card))}
+#pc-shell h3{margin:-9px -9px 7px;padding:11px 15px;font-size:14px;border-bottom:1px solid var(--pc-border);color:inherit;gap:12px}
+.pc-summary svg,.pc-summary em{color:var(--pc-blue)}
+.pc-summary>div{justify-content:space-between;padding:6px 9px;font-weight:650;border-radius:8px}
+.pc-summary>div:not(:last-child){background:var(--pc-head);margin-bottom:3px}
+.pc-summary em{font-size:17px;font-weight:800;font-style:normal}
+#pc-menu svg{stroke-width:2}
+#pc-menu h3 svg{color:#ffa91c;fill:currentColor}
+#pc-shell #pc-menu button{width:100%;min-height:40px;justify-content:flex-start;gap:16px;padding-inline:15px}
+#pc-menu button+button{margin-top:4px}
+/* Share the calendar columns without applying its button styles to other views. */
+.schedule-workspace{
+    display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:16px 21px;
+    align-items:start;margin-bottom:16px;
+}
+.schedule-workspace > .card{grid-area:2/1;min-width:0;max-width:100%;margin:0}
+#pc-shell #calendarView{grid-area:2/1;margin:0;padding:0;box-shadow:none}
+.pc-tools{justify-content:space-between;padding:16px 20px;font-size:13px;flex-wrap:wrap}
+.pc-period strong{font-size:21px;letter-spacing:-.6px;margin:0 10px}
+#pc-shell [data-step]{font-size:23px;line-height:1;padding:0 12px}
+#pc-shell #pc-today{margin-left:24px;padding-inline:14px}
+.pc-tools .pc-modes{gap:0;border:1px solid var(--pc-border);border-radius:8px}
+#pc-shell .pc-modes button{border-color:transparent;background:transparent;min-height:32px;padding:4px 17px}
+#pc-shell .pc-modes button[aria-pressed=true]{background:#006ce0;border-color:#41bdff}
+.pc-actions{border-left:1px solid var(--pc-border);padding-left:24px}
+/* Keep Sunday compact unless the visible period includes a Sunday entry. */
+#calendarView{--pc-sunday:clamp(96px,7%,120px)}
+#calendarView:has(.pc-date:nth-child(7n+1):not([hidden]) :is(.pc-job,.pc-notes button)){
+    --pc-sunday:minmax(120px,.8fr)
+}
+.pc-week,#calendarDays{display:grid;grid-template-columns:var(--pc-sunday) repeat(6,minmax(0,1fr));gap:1px;background:var(--pc-border);border-top:1px solid var(--pc-border)}
+.pc-week{background:var(--pc-head);text-align:center;font-size:14px;padding:6px 0}
+.pc-pad,.pc-date{min-width:0;background:var(--pc-cell);padding:5px 7px 7px;min-height:122px;overflow-wrap:anywhere}
+.pc-date.workday-holiday{background:var(--pc-off)}
+.pc-date[aria-current]{box-shadow:inset 0 0 0 2px var(--pc-blue)}
+.pc-date:has(.pc-new){cursor:pointer}
+.pc-top{justify-content:space-between;flex-wrap:wrap;gap:2px;margin:0 2px 3px}
+#pc-shell .pc-top button{font-size:20px;font-weight:800;padding:0 2px;line-height:26px;min-height:26px;background:none;border:none}
+.pc-week b:first-child,.pc-date:nth-child(7n+1) .pc-top{color:var(--pc-red)}
+.pc-week b:last-child,.pc-date:nth-child(7n) .pc-top{color:var(--pc-blue)}
+.pc-top small{font-size:12px;width:100%;color:var(--pc-red)}
+#pc-shell .pc-top b{box-shadow:none;font-size:11px;padding:2px 7px;border-radius:6px;background:var(--pc-head);color:var(--pc-blue);border:1px solid currentColor}
+#pc-shell .pc-top .tag-overtime{background:#522f0e;color:#ffd798;border-color:#aa651a}
+#pc-shell .pc-top .tag-holiday{background:#56243a;color:#ffc7d4;border-color:#9e435f}
+#pc-shell .pc-notes button{display:block;text-align:left;width:100%;word-break:keep-all;padding:7px 9px;font-size:13px;margin-bottom:4px;background:#173c64;color:#eaf6ff;white-space:pre-wrap}
+#pc-shell .pc-notes .note-color-rose{background:#411d35;color:#ffe6ed;border-color:#8b3658}
+#pc-shell .pc-notes .note-color-amber{background:#493218;color:#ffe2a4}
+.pc-job{position:relative;--state:#3986ea;--badge:#165bb3}
+.pc-job[data-state=done]{--state:#23ae80;--badge:#067052}
+.pc-job[data-state=running]{--state:#f5a525;--badge:#924b06}
+html[data-theme=dark] .pc-job[data-state=done]{--state:#37cb97}
+html[data-theme=dark] .pc-job[data-state=planned]{--state:#66aaff}
+.pc-job+.pc-job{margin-top:4px}
+#pc-shell .pc-job a{display:block;width:100%;padding:4px 5px 5px 7px;
+    background:color-mix(in srgb,var(--state) 9%,var(--pc-cell));border-color:color-mix(in srgb,var(--state) 40%,var(--pc-cell));
+    border-left:3px solid var(--state);font-size:clamp(12px,.81vw,15px)}
+#pc-shell .pc-job a:hover{border-color:var(--pc-blue)}
+.pc-job a>strong{display:block;margin:5px 0;line-height:1.35;letter-spacing:-.55px;word-break:keep-all;text-wrap:balance}
+.pc-labels{gap:4px;flex-wrap:wrap;min-height:22px}
+.pc-job:has(.pc-delete) .pc-labels{padding-right:24px}
+.pc-labels :is(b,span){border-radius:12px;background:#174578;color:#e8f5ff;padding:1px 7px;font-size:11px}
+.pc-labels b{background:var(--badge);color:white;font-size:12px;border-radius:5px;padding:2px 7px}
+.pc-qty{background:color-mix(in srgb,var(--state) 17%,var(--pc-cell));justify-content:flex-end;padding:4px 6px;gap:4px;flex-wrap:wrap;border-radius:6px;font-size:13px}
+.pc-qty strong{margin-right:auto}
+.pc-qty span{background:#174373;color:#fff;border:1px solid #3576bb;border-radius:4px;font-size:11px;padding:0 4px}
+#pc-shell .pc-delete{position:absolute;top:5px;right:5px;min-height:22px;padding:0;width:22px;font-size:15px}
+#pc-shell .pc-delete:hover{color:var(--pc-red)}
+#pc-shell :is([hidden],.pc-new,.pc-top span,.pc-qty small,.pc-date p){display:none}
+#pc-shell .pc-new:focus-visible{display:flex}
+#pc-empty,.pc-date p{text-align:center;font-size:14px;padding:15px}
+
+@media(min-width:1200px) and (max-width:1400px){
+    .pc-tools{padding:12px 10px}
+    .pc-tools .pc-period strong{font-size:18px;margin:0}
+    #pc-shell #pc-today{margin-left:0}
+    #pc-shell .pc-modes button{padding-inline:8px}
+    .pc-actions{padding-left:7px}
+}
+@media(max-width:1279px){
+    .schedule-workspace{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+    .pc-side{display:flex;flex-direction:column-reverse;gap:8px}
+    #pc-shell .pc-side section{display:flex;gap:4px;flex-wrap:wrap;align-items:center;padding:5px}
+    #pc-shell .pc-side h3{margin:0;padding:5px;border:none}
+    #pc-shell #pc-menu h3{display:none}
+    #pc-shell #pc-menu button{flex:1 1 auto;width:auto;justify-content:center;margin:0;gap:6px;padding:5px}
+    .pc-summary>div{flex:auto;margin:0!important}
+    .pc-tools{padding:10px}
+    .pc-actions{padding:0;border:none}
+}
+@media(max-width:1060px){
+    .pc-tools .pc-modes{order:3;width:100%}
+    .pc-modes button{flex:auto}
+}
+@media(max-width:960px){
+    #pc-shell .pc-week,#pc-shell .pc-pad,.pc-title span{display:none}
+    #calendarDays{grid-template-columns:1fr}
+    #pc-shell .pc-date{min-height:0}
+    #pc-shell .pc-top button span,#pc-shell .pc-qty small{display:inline;font-size:14px}
+    #pc-shell .pc-job a{font-size:15px;padding:8px}
+    #pc-shell .pc-delete{top:9px;right:8px}
+    #pc-shell .pc-date:has(.pc-new):not(:has(.pc-job)) .pc-new{display:flex;margin-left:auto}
+    .pc-date:has(.pc-new):not(:has(.pc-job,.pc-notes button)) .pc-top{float:left}
+    #pc-shell .pc-top{gap:8px}
+}
+@media(max-width:760px){
+    main:has(#pc-shell){width:96%}
+    .pc-title{padding:0}
+    #pc-shell .pc-title h1{font-size:21px}
+    #pc-shell #pc-menu button{flex:1 1 30%;font-size:12px;min-height:40px}
+    #pc-shell #pc-menu button svg,.pc-actions svg,.pc-modes svg,.pc-period strong svg{display:none}
+    .pc-summary{font-size:12px}
+    #pc-shell .pc-summary h3{width:100%}
+    .pc-summary>div{padding:4px;gap:4px}
+    .pc-period,.pc-actions{width:100%;justify-content:space-between;gap:3px}
+    .pc-tools .pc-modes{order:0}
+    #pc-shell .pc-tools button,#pc-shell .pc-tools a{padding:4px;flex:auto;min-height:39px}
+    #pc-shell #pc-today{margin:0}
+    .pc-period strong{margin:0;font-size:16px}
+    .pc-actions:empty{display:none}
+}
+#pc-shell :is([data-mode=day],[data-mode=list]) .pc-week{display:none}
+#pc-shell :is([data-mode=day],[data-mode=list]) #calendarDays{grid-template-columns:1fr}
+#pc-shell :is([data-mode=day],[data-mode=list]) .pc-date{min-height:0;padding:12px}
+#pc-shell :is([data-mode=day],[data-mode=list]) .pc-top{float:none;justify-content:start;gap:10px}
+#pc-shell :is([data-mode=day],[data-mode=list]) :is(.pc-top span,.pc-qty small){display:inline;font-size:14px}
+#pc-shell :is([data-mode=day],[data-mode=list]) .pc-job a{font-size:16px}
+#pc-shell [data-mode=day] :is(.pc-date p,.pc-new){display:block;margin:10px auto}
+@media(min-width:961px){
+    #pc-shell :is([data-mode=day],[data-mode=list]) .pc-job a{display:grid;grid-template-columns:23% 1fr 37%;padding:10px 44px 10px 12px}
+    #pc-shell :is([data-mode=day],[data-mode=list]) .pc-delete{top:calc(50% - 12px);right:9px}
+}
+html[data-theme=light] #pc-shell :is(.pc-notes .note-color-rose,.pc-top .tag-holiday){background:#ffe0ea;color:#8c1840;border-color:#ee9eb3}
+html[data-theme=light] #pc-shell :is(.pc-notes .note-color-amber,.pc-top .tag-overtime){background:#fff1d7;color:#8d4c00;border-color:#dfa650}
+html[data-theme=light] #pc-shell .pc-notes .note-color-blue{background:#e2efff;color:#153f84;border-color:#8ebae3}
+/* The board width changes when the right column is present. */
+#exportView .export-schedule-board{container-type:inline-size}
+#requirementsView .req-section>div{overflow-x:auto}
+#exportView .export-schedule-progress{grid-template-columns:minmax(0,1fr)}
+@media(min-width:761px){
+    @container (max-width:1100px){
+        #exportView .export-schedule-table tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+        #exportView .export-schedule-table td:nth-child(n+4){border-top:1px solid var(--panel-border)!important}
+        #exportView .export-schedule-table td:nth-child(4){border-left:none!important}
+    }
+}
+@media(max-width:480px){
+    #exportView .export-active-card:not(.set-schedule-card) .export-container-row{grid-template-columns:minmax(0,1fr)}
+    #exportView .export-container-row *{min-width:0;white-space:normal;overflow-wrap:anywhere}
+    #exportView .export-active-card:not(.set-schedule-card) .export-container-remaining{grid-column:1/-1;flex-wrap:wrap}
+    #exportView .export-schedule-progress>div:first-child,
+    #exportView .export-schedule-remaining{white-space:normal;overflow-wrap:anywhere}
+}
+@media print{
+    .schedule-workspace,#pc-shell{display:block}
+    #pc-shell .no-print{display:none}
+    .pc-date{break-inside:avoid}
+}

@@ -366,114 +366,6 @@ def _get_inventory_location_id(cursor, name):
     return int(row['id']) if row else None
 
 
-def _unused_broken_get_inventory_location_ids(cursor, name):
-    target_name = (name or '').strip()
-    if not target_name:
-        return []
-    if target_name in {LOGISTICS_WORKPLACE, '臾쇰쪟李쎄퀬'}:
-        rows = cursor.execute(
-            '''
-            SELECT id
-            FROM inv_locations
-            WHERE name = '臾쇰쪟李쎄퀬'
-               OR (loc_type = 'WAREHOUSE' AND COALESCE(workplace_code, '') = 'WH')
-               OR COALESCE(workplace_code, '') = ?
-            ORDER BY CASE WHEN name = '臾쇰쪟李쎄퀬' THEN 0
-                          WHEN COALESCE(workplace_code, '') = 'WH' THEN 1
-                          WHEN COALESCE(workplace_code, '') = ? THEN 2
-                          ELSE 3 END,
-                     id
-            ''',
-            (LOGISTICS_WORKPLACE, LOGISTICS_WORKPLACE),
-        ).fetchall()
-        return [int(row['id']) for row in rows if int(row['id'] or 0) > 0]
-    rows = cursor.execute(
-        '''
-        SELECT id
-        FROM inv_locations
-        WHERE name = ?
-           OR COALESCE(workplace_code, '') = ?
-           OR REPLACE(COALESCE(name, ''), ' ', '') = REPLACE(?, ' ', '')
-           OR REPLACE(COALESCE(workplace_code, ''), ' ', '') = REPLACE(?, ' ', '')
-        ORDER BY CASE WHEN name = ? THEN 0 ELSE 1 END, id
-        ''',
-        (target_name, target_name, target_name, target_name, target_name),
-    ).fetchall()
-    return [int(row['id']) for row in rows if int(row['id'] or 0) > 0]
-
-
-def _unused_broken_get_workplace_lot_quantity(cursor, workplace, material_id, lot_id):
-    location_ids = _get_inventory_location_ids(cursor, workplace)
-    if not location_ids:
-        return 0.0
-    placeholders = ','.join(['?'] * len(location_ids))
-    row = cursor.execute(
-        f'''
-        SELECT COALESCE(SUM(b.qty), 0) AS qty
-        FROM inv_material_lot_balances b
-        JOIN material_lots ml ON ml.id = b.material_lot_id
-        WHERE ml.id = ?
-          AND ml.material_id = ?
-          AND b.location_id IN ({placeholders})
-          AND COALESCE(ml.is_disposed, 0) = 0
-          AND COALESCE(b.qty, 0) > 0
-        ''',
-        [lot_id, material_id, *location_ids],
-    ).fetchone()
-    return float((row['qty'] if row else 0) or 0)
-
-
-def _unused_broken_consume_workplace_lot_quantity(cursor, workplace, material_lot_id, quantity):
-    qty_needed = float(quantity or 0)
-    if qty_needed <= 0:
-        return 0.0
-    location_ids = _get_inventory_location_ids(cursor, workplace)
-    if not location_ids:
-        return 0.0
-    placeholders = ','.join(['?'] * len(location_ids))
-    rows = cursor.execute(
-        f'''
-        SELECT location_id, COALESCE(qty, 0) AS qty
-        FROM inv_material_lot_balances
-        WHERE material_lot_id = ?
-          AND location_id IN ({placeholders})
-          AND COALESCE(qty, 0) > 0
-        ORDER BY qty DESC, location_id
-        ''',
-        [material_lot_id, *location_ids],
-    ).fetchall()
-    consumed = 0.0
-    for row in rows:
-        available = float(row['qty'] or 0)
-        if available <= 0:
-            continue
-        take_qty = min(available, qty_needed - consumed)
-        if take_qty <= 0:
-            break
-        cursor.execute(
-            '''
-            UPDATE inv_material_lot_balances
-            SET qty = qty - ?, updated_at = CURRENT_TIMESTAMP
-            WHERE material_lot_id = ?
-              AND location_id = ?
-            ''',
-            (take_qty, material_lot_id, int(row['location_id'])),
-        )
-        cursor.execute(
-            '''
-            DELETE FROM inv_material_lot_balances
-            WHERE material_lot_id = ?
-              AND location_id = ?
-              AND COALESCE(qty, 0) <= 0
-            ''',
-            (material_lot_id, int(row['location_id'])),
-        )
-        consumed += take_qty
-        if consumed >= qty_needed:
-            break
-    return consumed
-
-
 def _get_material_stock_map_for_location(cursor, material_ids, location_name):
     ids = []
     for raw_id in material_ids or []:
@@ -1026,80 +918,6 @@ def _consume_workplace_lot_quantity(cursor, workplace, material_lot_id, quantity
         if consumed >= qty_needed:
             break
     return consumed
-
-
-def _unused_broken_register_export_request_row(cursor, workplace, req_user, req_username, material_id, lot_id, quantity, reason, reason_detail, note):
-    if material_id <= 0 or lot_id <= 0 or quantity <= 0:
-        raise ValueError('?먯옱, 濡쒗듃, 諛섏텧 ?섎웾???뺤씤?댁＜?몄슂.')
-    if reason not in ('?뺣━', '遺덈웾', '湲고?'):
-        raise ValueError('諛섏텧 ?ъ쑀瑜??좏깮?댁＜?몄슂.')
-    if reason in ('遺덈웾', '湲고?') and not reason_detail:
-        raise ValueError('遺덈웾/湲고? ?ъ쑀???곸꽭 ?댁슜???낅젰?댁＜?몄슂.')
-
-    cursor.execute('SELECT id, code, name, unit FROM materials WHERE id = ?', (material_id,))
-    mat = cursor.fetchone()
-    if not mat:
-        raise ValueError('?먯옱瑜?李얠쓣 ???놁뒿?덈떎.')
-
-    workplace_location_ids = _get_inventory_location_ids(cursor, workplace)
-    if not workplace_location_ids:
-        raise ValueError('?묒뾽???ш퀬 ?꾩튂瑜?李얠쓣 ???놁뒿?덈떎.')
-
-    cursor.execute(
-        '''
-        SELECT ml.id, ml.material_id, ml.lot
-        FROM material_lots ml
-        WHERE ml.id = ?
-          AND ml.material_id = ?
-          AND COALESCE(ml.is_disposed, 0) = 0
-        ''',
-        (lot_id, material_id),
-    )
-    lot = cursor.fetchone()
-    if not lot:
-        raise ValueError('?좏깮??濡쒗듃瑜?李얠쓣 ???놁뒿?덈떎.')
-
-    lot_qty = _get_workplace_lot_quantity(cursor, workplace, material_id, lot_id)
-    workplace_stock_map = _get_material_stock_map_for_location(cursor, [material_id], workplace)
-    mat_qty = float(workplace_stock_map.get(int(material_id), 0) or 0)
-    if lot_qty < quantity:
-        raise ValueError('?좏깮??濡쒗듃 ?ш퀬媛 遺議깊빀?덈떎.')
-    if mat_qty < quantity:
-        raise ValueError('?묒뾽???ш퀬媛 遺議깊빀?덈떎.')
-
-    pool_code = _pool_code_from_row(mat)
-    cursor.execute(
-        '''
-        INSERT INTO logistics_issue_requests
-        (material_id, material_code, material_name, unit, requester_workplace, requested_quantity, approved_quantity,
-         request_type, reason, reason_detail, material_lot_id, status, note, requested_by, requester_username)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'RETURN', ?, ?, ?, ?, ?, ?, ?)
-        ''',
-        (
-            material_id,
-            pool_code,
-            mat['name'],
-            mat['unit'],
-            workplace,
-            quantity,
-            0,
-            reason,
-            reason_detail or None,
-            lot_id,
-            ISSUE_STATUS_REQUESTED,
-            note,
-            req_user,
-            req_username,
-        ),
-    )
-    cursor.execute(
-        '''
-        INSERT INTO material_lot_logs (material_lot_id, material_id, action, quantity, note, created_at)
-        VALUES (?, ?, 'export_request_pending', ?, ?, ?)
-        ''',
-        (lot_id, material_id, quantity, f'{workplace} 諛섏텧 ?붿껌 ({reason})', requested_at),
-    )
-    return cursor.lastrowid, pool_code, lot['lot']
 
 
 def _build_material_lot(material_code, receiving_date, lot_seq):
@@ -1757,10 +1575,152 @@ def add_supplier():
     return redirect(url_for('materials.materials', req_tab='issue'))
 
 
+def _issue_history(cursor, workplace):
+    """Filter completed receipts before applying pagination."""
+    keyword = request.args.get('receipt_q', '').strip()
+    start = request.args.get('receipt_from', '')
+    end = request.args.get('receipt_to', '')
+    difference = request.args.get('receipt_difference') == '1'
+    focus_id = request.args.get('focus_req_id', type=int)
+    page_size = 25
+    base = """FROM logistics_issue_requests lir
+              WHERE COALESCE(lir.request_type, 'ISSUE') = 'ISSUE'
+                AND lir.requester_workplace = ? AND lir.status = ?"""
+    params = [workplace, ISSUE_STATUS_COMPLETED]
+    total = cursor.execute('SELECT COUNT(*) ' + base, params).fetchone()[0]
+    receipt_time = "COALESCE(NULLIF(lir.processed_at, ''), lir.requested_at)"
+    error = ''
+    for value in (start, end):
+        if value:
+            try:
+                if datetime.strptime(value, '%Y-%m-%d').date().isoformat() != value:
+                    raise ValueError()
+            except ValueError:
+                error = '완료일을 확인해 주세요.'
+    if start and end and start > end:
+        error = '시작일은 종료일과 같거나 이전이어야 합니다.'
+
+    if focus_id is not None:
+        base += ' AND lir.id = ?'
+        params.append(focus_id)
+    if start:
+        base += f' AND substr({receipt_time}, 1, 10) >= ?'
+        params.append(start)
+    if end:
+        base += f' AND substr({receipt_time}, 1, 10) <= ?'
+        params.append(end)
+    if difference:
+        base += ' AND ABS(COALESCE(lir.approved_quantity, 0) - lir.requested_quantity) >= 0.009999'
+    terms = [term.strip() for term in keyword.split(',') if term.strip()]
+    for term in terms:
+        base += """ AND (
+            instr(lower(COALESCE(lir.material_code, '') || ' ' ||
+                COALESCE(lir.material_name, '') || ' ' || COALESCE(lir.note, '') ||
+                ' ' || COALESCE(lir.process_note, '')), lower(?)) > 0
+            OR EXISTS (
+                SELECT 1 FROM logistics_issue_receipt_lots receipt
+                JOIN material_lots lot ON lot.id = receipt.material_lot_id
+                WHERE receipt.request_id = lir.id AND instr(lower(lot.lot), lower(?)) > 0
+            )
+        )"""
+        params.extend((term, term))
+    count = 0 if error else cursor.execute('SELECT COUNT(*) ' + base, params).fetchone()[0]
+    pages = max(1, (count + page_size - 1) // page_size)
+    page = min(pages, max(1, request.args.get('receipt_page', 1, type=int)))
+    offset = (page - 1) * page_size
+    rows = []
+    if count:
+        rows = [dict(row) for row in cursor.execute(
+            f"SELECT lir.* {base} ORDER BY {receipt_time} DESC, lir.id DESC LIMIT ? OFFSET ?",
+            (*params, page_size, offset),
+        ).fetchall()]
+    retained = {key: value for key, value in request.args.items()
+                if not key.startswith('receipt_') and key not in
+                ('focus_req_id', 'focus_export_req_id', 'req_tab', 'issue_status', 'request_ui')}
+    retained.update(req_tab='issue', issue_status='completed')
+
+    def page_url(number):
+        return url_for('materials.materials', **retained, receipt_q=keyword, receipt_from=start,
+                       receipt_to=end, receipt_difference=int(difference), receipt_page=number,
+                       _anchor='issueStatusCompletedPane')
+
+    return rows, dict(total=total, count=count, page=page, pages=pages, first=offset+1,
+                      last=offset+len(rows), keyword=keyword, start=start, end=end,
+                      difference=difference, focus_id=focus_id, error=error, retained=retained,
+                      reset=url_for('materials.materials', **retained, _anchor='issueStatusCompletedPane'),
+                      prev=page_url(page-1) if page>1 else None,
+                      next=page_url(page+1) if page<pages else None)
+
+
+def _inventory_demand(cursor, workplace):
+    from blueprints.main import _normalize_dashboard_schedule_status, _filter_dashboard_selected_variant_bom_rows
+
+    plans = cursor.execute("""
+        SELECT product_id, status, SUM(planned_boxes) boxes
+        FROM production_schedules WHERE workplace=? AND planned_boxes>0
+        GROUP BY product_id, status
+    """, (workplace,))
+    boxes = {}
+    for row in plans:
+        if _normalize_dashboard_schedule_status(row['status']) in ('예정', '진행중'):
+            pid = row['product_id']
+            boxes[pid] = boxes.get(pid, 0) + row['boxes']
+    if not boxes:
+        return {}
+    rows = cursor.execute(f"""
+        SELECT b.product_id, b.material_id, b.quantity_per_box, m.category AS material_category,
+               p.selected_silica_material_id, p.selected_pouch_material_id
+        FROM bom b JOIN products p ON p.id=b.product_id JOIN materials m ON m.id=b.material_id
+        WHERE b.product_id IN ({','.join('?' for _ in boxes)})
+    """, tuple(boxes)).fetchall()
+    demand = {}
+    for row in _filter_dashboard_selected_variant_bom_rows(rows):
+        mid = row['material_id']
+        demand[mid] = demand.get(mid, 0) + boxes[row['product_id']] * max(float(row['quantity_per_box'] or 0), 0)
+    return {mid: _round_to_1_decimal(qty) for mid, qty in demand.items()}
+
+
+def _material_inventory_excel(rows, workplace, month):
+    from io import BytesIO
+    from flask import send_file
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = '부자재 재고'
+    sheet.append(['코드', '부자재명', '거래처', '대분류', '세부 분류', '규격', '단위', workplace + ' 재고',
+                  '전체 재고', '최소 재고', '생산 필요량', '작업장 부족량', '상태', month + ' 사용량'])
+    for item in rows:
+        sheet.append([item[k] for k in ('code','name','supplier_name','kind','category','spec','unit',
+                      'workplace_stock','total_stock','min_stock','required_qty','short_qty','stock_label','month_used')])
+    for row in sheet:
+        for cell in row:
+            if isinstance(cell.value, str):
+                cell.data_type = 's'
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor='13375B')
+    for index, width in enumerate([17,42,24,17,15,20,10,24,15,15,16,18,15,22],1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    sheet.freeze_panes = 'C2'
+    sheet.auto_filter.ref = sheet.dimensions
+    output = BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return send_file(output, as_attachment=True, download_name=f'부자재_{workplace}_{today_local()}.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
 @bp.route('/materials')
 @login_required
 def materials():
     """??? ?? - ?? ? ???? ?? ?? ??"""
+    request_ui = request.args.get('request_ui')
+    if request_ui in ('classic', 'cards'):
+        session['material_request_ui'] = request_ui
+    classic_requests = session.get('material_request_ui') == 'classic'
     workplace = get_workplace()
     is_logistics = False
     user = session.get('user') or {}
@@ -1798,10 +1758,15 @@ def materials():
     if export_status_tab not in ('pending', 'completed', 'rejected'):
         export_status_tab = 'pending'
 
+    stock_filter = request.args.get('stock_status', 'all')
+    stock_labels = {'all':'전체', 'normal':'정상', 'low':'부족', 'order':'불출 필요'}
+    if stock_filter not in stock_labels:
+        stock_filter = 'all'
     conn_context = db_connection()
     conn = conn_context.__enter__()
     cursor = conn.cursor()
-    _cleanup_orphan_material_refs(conn)
+    if request.args.get('download') != 'xlsx':
+        _cleanup_orphan_material_refs(conn)
 
     if is_logistics_role:
         cursor.execute(
@@ -1829,7 +1794,7 @@ def materials():
     if is_logistics_role:
         cursor.execute(
             '''
-            SELECT id, name
+            SELECT id, name, code, category
             FROM products
             ORDER BY name
             '''
@@ -1837,7 +1802,7 @@ def materials():
     else:
         cursor.execute(
             '''
-            SELECT id, name
+            SELECT id, name, code, category
             FROM products
             WHERE workplace = ?
             ORDER BY name
@@ -1845,16 +1810,15 @@ def materials():
             (workplace,),
         )
     filter_products = [dict(row) for row in cursor.fetchall()]
+    if selected_product_id and selected_product_id not in {str(p['id']) for p in filter_products}:
+        selected_product_id = ''
 
     query = '''
         SELECT
             m.*,
-            s.name as supplier_name,
-            COALESCE(SUM(COALESCE(ml.current_quantity, ml.quantity, 0)), 0) as lot_total_quantity,
-            COUNT(ml.id) as lot_count
+            s.name as supplier_name
         FROM materials m
         LEFT JOIN suppliers s ON m.supplier_id = s.id
-        LEFT JOIN material_lots ml ON ml.material_id = m.id AND COALESCE(ml.is_disposed, 0) = 0
         WHERE 1=1
     '''
     params = []
@@ -1902,12 +1866,15 @@ def materials():
             elif selected_material_search_field == 'category':
                 query += " AND COALESCE(m.category, '') LIKE ?"
                 params.append(search_pattern)
+            elif selected_material_search_field == 'spec':
+                query += " AND COALESCE(m.spec, '') LIKE ?"
+                params.append(search_pattern)
             elif selected_material_search_field == 'unit':
                 query += " AND COALESCE(m.unit, '') LIKE ?"
                 params.append(search_pattern)
             else:
-                query += " AND (COALESCE(m.name, '') LIKE ? OR COALESCE(m.code, '') LIKE ? OR COALESCE(s.name, '') LIKE ? OR COALESCE(m.category, '') LIKE ?)"
-                params.extend([search_pattern, search_pattern, search_pattern, search_pattern])
+                query += " AND (COALESCE(m.name, '') LIKE ? OR COALESCE(m.code, '') LIKE ? OR COALESCE(s.name, '') LIKE ? OR COALESCE(m.category, '') LIKE ? OR COALESCE(m.spec, '') LIKE ? OR COALESCE(m.unit, '') LIKE ?)"
+                params.extend([search_pattern] * 6)
 
     if selected_product_id:
         query += '''
@@ -1925,49 +1892,48 @@ def materials():
         query += f" AND m.id IN ({placeholders})"
         params.extend(shortage_material_ids)
 
-    query += """
-        GROUP BY m.id
-        ORDER BY
-            CASE COALESCE(m.workplace, '')
-                WHEN '1동 조미' THEN 1
-                WHEN '2동 신관 1층' THEN 2
-                WHEN '2동 신관 2층' THEN 3
-                WHEN '1동 자반' THEN 4
-                WHEN '공통' THEN 5
-                WHEN '물류' THEN 6
-                ELSE 99
-            END,
-            CASE COALESCE(m.category, '')
-                WHEN '내포' THEN 1
-                WHEN '외포' THEN 2
-                WHEN '박스' THEN 3
-                WHEN '기름' THEN 4
-                WHEN '소금' THEN 5
-                WHEN '실리카' THEN 6
-                WHEN '트레이' THEN 7
-                ELSE 99
-            END,
-            COALESCE(m.code, ''),
-            m.name
-    """
-
     cursor.execute(query, params)
     material_rows = cursor.fetchall()
     material_ids = [int(row['id']) for row in material_rows if row['id']]
     workplace_stock_by_id = _get_material_stock_map_for_location(cursor, material_ids, workplace)
 
+    month = today_local().strftime('%Y-%m')
+    usage = dict(cursor.execute(f"""
+        SELECT u.material_id, SUM(u.actual_quantity)
+        FROM productions p JOIN production_material_usage u ON u.production_id=p.id
+        WHERE p.workplace=? AND p.production_date LIKE ? AND {_completed_production_status_sql('p.status')}
+          AND u.material_id IS NOT NULL AND u.actual_quantity>0
+        GROUP BY u.material_id
+    """, (workplace, month + '-%')).fetchall())
+    totals = dict(cursor.execute("""
+        SELECT ml.material_id, SUM(b.qty)
+        FROM inv_material_lot_balances b JOIN material_lots ml ON ml.id=b.material_lot_id
+        WHERE COALESCE(ml.is_disposed,0)=0 GROUP BY ml.material_id
+    """).fetchall())
+    demand = _inventory_demand(cursor, workplace)
     materials = []
     for row in material_rows:
         item = dict(row)
-        workplace_stock = _round_to_1_decimal(workplace_stock_by_id.get(int(item.get('id') or 0), 0) or 0)
-        if not selected_show_all_stock and workplace_stock <= 0:
+        mid = item['id']
+        stock = _round_to_1_decimal(workplace_stock_by_id.get(mid))
+        total = _round_to_1_decimal(totals.get(mid))
+        minimum = float(item['min_stock'] or 0)
+        required = demand.get(mid, 0)
+        threshold = max(minimum, required)
+        if not selected_show_all_stock and stock <= 0 and not threshold and not shortage_material_ids:
             continue
-        item['unit'] = _normalize_material_unit(item.get('unit'))
-        item['workplace_stock'] = workplace_stock
-        item['logistics_stock'] = 0.0
-        item['total_stock'] = workplace_stock
+        state = 'normal' if stock >= threshold else ('low' if total >= threshold else 'order')
+        item.update(unit=_normalize_material_unit(item.get('unit')), workplace_stock=stock,
+                    total_stock=total, min_stock=minimum, required_qty=required,
+                    short_qty=round(max(0, threshold-stock), 4), month_used=_round_to_1_decimal(usage.get(mid)),
+                    stock_state=state, stock_label=stock_labels[state],
+                    kind='원재료성 자재' if item['category'] in ('기름','소금') else '일반 부자재')
         materials.append(item)
     materials.sort(key=_material_row_sort_key)
+    if request.args.get('download') == 'xlsx':
+        conn_context.__exit__(None, None, None)
+        return _material_inventory_excel(
+            [m for m in materials if stock_filter in ('all', m['stock_state'])], workplace, month)
 
     cursor.execute('SELECT id, name FROM suppliers ORDER BY name')
     suppliers = cursor.fetchall()
@@ -1975,7 +1941,7 @@ def materials():
     # 불출 요청용 목록은 작업장과 무관하게 전체 부자재를 대상으로 검색한다.
     cursor.execute(
         '''
-        SELECT id, code, name, unit, upper_unit, upper_unit_qty
+        SELECT id, code, name, category, unit, upper_unit, upper_unit_qty
         FROM materials
         ORDER BY category, name
         '''
@@ -1997,6 +1963,7 @@ def materials():
                 m.id,
                 m.code,
                 m.name,
+                m.category,
                 m.unit,
                 m.upper_unit,
                 m.upper_unit_qty
@@ -2034,6 +2001,9 @@ def materials():
             SELECT
                 p.id AS product_id,
                 p.name AS product_name,
+                p.selected_silica_material_id,
+                p.selected_pouch_material_id,
+                m.category AS material_category,
                 m.id AS material_id,
                 m.code AS material_code,
                 m.name AS material_name,
@@ -2046,11 +2016,15 @@ def materials():
             JOIN materials m ON m.id = b.material_id
             WHERE p.workplace = ?
               AND b.material_id IS NOT NULL
-            ORDER BY p.name, m.category, m.name
+            ORDER BY p.name, m.category, b.id
             ''',
             (workplace,),
         )
-        for row in cursor.fetchall():
+        bom_rows = cursor.fetchall()
+        if not classic_requests:
+            from blueprints.production import _filter_selected_variant_bom_rows
+            bom_rows = _filter_selected_variant_bom_rows(bom_rows)
+        for row in bom_rows:
             product_id = int(row['product_id'] or 0)
             material_id = int(row['material_id'] or 0)
             qty = float(row['quantity_per_box'] or 0)
@@ -2105,6 +2079,8 @@ def materials():
             (workplace, workplace, workplace, workplace),
         )
         for lot in cursor.fetchall():
+            if not classic_requests and _round_to_1_decimal(lot['current_quantity']) <= 0:
+                continue
             material_lots_by_material.setdefault(int(lot['material_id']), []).append(
                 {
                     'id': int(lot['id']),
@@ -2113,6 +2089,19 @@ def materials():
                     'current_quantity': float(lot['current_quantity'] or 0),
                 }
             )
+
+        if not classic_requests:
+            # Only offer lots that can actually be returned at the 0.1-unit request precision.
+            export_request_materials = [
+                row for row in export_request_materials if row['id'] in material_lots_by_material
+            ]
+            export_bom_map = {
+                pid: [item for item in parts if item['material_id'] in material_lots_by_material]
+                for pid, parts in export_bom_map.items()
+            }
+            export_bom_products = [
+                product for product in export_bom_products if export_bom_map.get(product['id'])
+            ]
 
     if is_logistics_role:
         cursor.execute(
@@ -2143,10 +2132,10 @@ def materials():
             FROM logistics_issue_requests lir
             LEFT JOIN material_lots ml ON ml.id = lir.material_lot_id
             WHERE COALESCE(lir.request_type, 'ISSUE') = 'ISSUE' AND lir.requester_workplace = ?
+              AND lir.status != ?
             ORDER BY COALESCE(lir.processed_at, lir.requested_at) DESC, lir.id DESC
-            LIMIT 200
             ''',
-            (workplace,),
+            (workplace, ISSUE_STATUS_COMPLETED),
         )
         all_issue_requests = [dict(r) for r in cursor.fetchall()]
         cursor.execute(
@@ -2169,7 +2158,7 @@ def materials():
         (row for row in all_issue_requests if (row['status'] or '') == ISSUE_STATUS_REQUESTED),
         key=lambda row: (row.get('requested_at') or '', int(row.get('id') or 0)),
     )
-    issue_requests_completed = [row for row in all_issue_requests if (row['status'] or '') == ISSUE_STATUS_COMPLETED]
+    issue_requests_completed, issue_history = _issue_history(cursor, workplace)
     issue_requests_rejected = [row for row in all_issue_requests if (row['status'] or '') == ISSUE_STATUS_REJECTED]
     export_requests_pending = [row for row in export_requests if (row['status'] or '') == ISSUE_STATUS_REQUESTED]
     export_requests_completed = [row for row in export_requests if (row['status'] or '') == ISSUE_STATUS_COMPLETED]
@@ -2200,7 +2189,6 @@ def materials():
             current_qty = float(row.get('approved_quantity') or 0)
             row['original_approved_quantity_display'] = _round_to_1_decimal(original_qty)
             row['approved_quantity_changed'] = abs(original_qty - current_qty) > 0.01
-    issue_completed_groups = _group_request_rows_by_date(issue_requests_completed, 'processed_at')
     export_completed_groups = _group_request_rows_by_date(export_requests_completed, 'processed_at')
 
     conn_context.__exit__(None, None, None)
@@ -2214,6 +2202,10 @@ def materials():
         'materials.html',
         user=session['user'],
         materials=materials,
+        stock_labels=stock_labels,
+        stock_filter=stock_filter,
+        inventory_month=month,
+        shortage_ids=shortage_ids_raw,
         categories=categories,
         selected_category=selected_category,
         selected_material_search_field=selected_material_search_field,
@@ -2226,15 +2218,16 @@ def materials():
         current_workplace=workplace,
         request_materials=request_materials,
         export_request_materials=export_request_materials,
+        classic_requests=classic_requests,
         issue_bom_products=issue_bom_products,
         export_bom_products=export_bom_products,
-        issue_bom_map_json=json.dumps(issue_bom_map, ensure_ascii=False),
-        export_bom_map_json=json.dumps(export_bom_map, ensure_ascii=False),
-        material_lots_by_material_json=json.dumps(material_lots_by_material, ensure_ascii=False),
+        issue_bom_map=issue_bom_map,
+        export_bom_map=export_bom_map,
+        material_lots_by_material=material_lots_by_material,
         issue_requests=all_issue_requests,
         issue_requests_pending=issue_requests_pending,
         issue_requests_completed=issue_requests_completed,
-        issue_completed_groups=issue_completed_groups,
+        issue_history=issue_history,
         issue_requests_rejected=issue_requests_rejected,
         export_requests=export_requests,
         export_requests_pending=export_requests_pending,
@@ -2246,7 +2239,7 @@ def materials():
         req_tab=req_tab,
         issue_status_tab=issue_status_tab,
         export_status_tab=export_status_tab,
-        dashboard_issue_prefill_json=json.dumps(dashboard_issue_prefill, ensure_ascii=False),
+        dashboard_issue_prefill=dashboard_issue_prefill,
         current_view_url=current_view_url,
     )
 
@@ -2393,7 +2386,8 @@ def update_material():
     # 2. 숫자형 데이터 변환 (float 처리로 ValueError 방지)
     try:
         min_stock = float(request.form.get('min_stock') or 0)
-        unit_price = float(request.form.get('unit_price') or 0)
+        price_input = request.form.get('unit_price')
+        unit_price = float(price_input or 0) if price_input is not None else None
         moq_value = float(moq or 0)
         upper_unit_qty = float(upper_unit_qty_raw or 0) if upper_unit else None
     except ValueError:
@@ -2407,11 +2401,17 @@ def update_material():
             cursor = conn.cursor()
             cursor.execute('SELECT * FROM materials WHERE id = ?', (material_id,))
             before = cursor.fetchone()
-            target_workplace = SHARED_WORKPLACE if category_clean in SHARED_MATERIAL_CATEGORIES else workplace
+            spec = request.form.get('spec', before['spec'] if before else '')
+            if unit_price is None and before:
+                unit_price = before['unit_price']
+            if before and category_clean == (before['category'] or '').strip():
+                target_workplace = before['workplace']
+            else:
+                target_workplace = SHARED_WORKPLACE if category_clean in SHARED_MATERIAL_CATEGORIES else workplace
             cursor.execute(
                 '''
                 UPDATE materials 
-                SET code = ?, name = ?, category = ?, unit = ?, upper_unit = ?, upper_unit_qty = ?,
+                SET code = ?, name = ?, category = ?, spec = ?, unit = ?, upper_unit = ?, upper_unit_qty = ?,
                     min_stock = ?, unit_price = ?, supplier_id = ?, moq = ?, workplace = ?
                 WHERE id = ?
             ''',
@@ -2419,6 +2419,7 @@ def update_material():
                     new_code,
                     name,
                     category_clean,
+                    spec,
                     unit,
                     upper_unit or None,
                     upper_unit_qty,
@@ -2442,6 +2443,7 @@ def update_material():
                         'code': new_code,
                         'name': name,
                         'category': category_clean,
+                        'spec': spec,
                         'unit': unit,
                         'upper_unit': upper_unit or None,
                         'upper_unit_qty': upper_unit_qty,
@@ -2531,7 +2533,7 @@ def material_detail(material_id):
         _sync_material_stock_with_lots(conn, material_id)
         cursor.execute(
             """
-            SELECT m.id, m.code, m.name, m.unit, m.current_stock, m.workplace, s.name as supplier_name
+            SELECT m.id, m.code, m.name, m.spec, m.unit, m.current_stock, m.workplace, s.name as supplier_name
             FROM materials m
             LEFT JOIN suppliers s ON m.supplier_id = s.id
             WHERE m.id = ?
@@ -3384,13 +3386,17 @@ def delete_material(material_id):
 @login_required
 def raw_materials():
     """?? ?? ??"""
+    raw_ui = request.args.get('raw_ui')
+    if raw_ui in ('classic', 'cards'):
+        session['raw_stock_ui'] = raw_ui
+    classic_raw_ui = session.get('raw_stock_ui') == 'classic'
     workplace = get_workplace()
     is_logistics = workplace == LOGISTICS_WORKPLACE
     selected_tab = (request.args.get('tab') or 'active').strip() or 'active'
-    if selected_tab not in ('active', 'done'):
+    if selected_tab not in ('active', 'done', 'all') or (classic_raw_ui and selected_tab == 'all'):
         selected_tab = 'active'
     selected_raw_search_field = (request.args.get('raw_search_field') or 'all').strip() or 'all'
-    if selected_raw_search_field not in ('all', 'code', 'name', 'car_number', 'receiving_date'):
+    if selected_raw_search_field not in ('all', 'code', 'name', 'car_number', 'receiving_date', 'supplier_name'):
         selected_raw_search_field = 'all'
     raw_search_keyword = (request.args.get('raw_search_keyword') or '').strip()
     selected_raw_name = (request.args.get('raw_name') or '').strip()
@@ -3425,7 +3431,7 @@ def raw_materials():
     if selected_done_date:
         selected_done_scope = 'month'
     elif selected_done_scope == '':
-        selected_done_scope = 'month'
+        selected_done_scope = 'month' if classic_raw_ui or request.args.get('done_month') else 'all'
     logistics_workplace_filter = (request.args.get('logistics_workplace') or '??').strip() if is_logistics else '??'
     logistics_workplace_tabs = ['??'] + [wp for wp in WORKPLACES if wp != LOGISTICS_WORKPLACE]
 
@@ -3445,6 +3451,9 @@ def raw_materials():
         if selected_raw_search_field == 'code':
             raw_query += " AND COALESCE(code, '') LIKE ?"
             raw_params.append(like_q)
+        elif selected_raw_search_field == 'supplier_name':
+            raw_query += " AND COALESCE(supplier_name, '') LIKE ?"
+            raw_params.append(like_q)
         elif selected_raw_search_field == 'name':
             raw_query += " AND COALESCE(name, '') LIKE ?"
             raw_params.append(like_q)
@@ -3461,9 +3470,10 @@ def raw_materials():
                     OR COALESCE(code, '') LIKE ?
                     OR COALESCE(COALESCE(NULLIF(TRIM(ja_ho), ''), NULLIF(TRIM(car_number), '')), '') LIKE ?
                     OR COALESCE(receiving_date, '') LIKE ?
+                    OR COALESCE(supplier_name, '') LIKE ?
                 )
             '''
-            raw_params.extend([like_q, like_q, like_q, like_q])
+            raw_params.extend([like_q] * 5)
     raw_query += '''
         ORDER BY
             name COLLATE NOCASE ASC,
@@ -3587,52 +3597,6 @@ def raw_materials():
         return rows
 
     raw_materials = attach_done_meta(raw_materials)
-
-    done_query = '''
-        SELECT * FROM raw_materials
-        WHERE 1=1
-    '''
-    done_params = []
-    if not is_logistics:
-        done_query += ' AND workplace = ?'
-        done_params.append(workplace)
-    if selected_raw_name:
-        done_query += " AND COALESCE(name, '') = ?"
-        done_params.append(selected_raw_name)
-    if raw_search_keyword:
-        like_q = f'%{raw_search_keyword}%'
-        if selected_raw_search_field == 'code':
-            done_query += " AND COALESCE(code, '') LIKE ?"
-            done_params.append(like_q)
-        elif selected_raw_search_field == 'name':
-            done_query += " AND COALESCE(name, '') LIKE ?"
-            done_params.append(like_q)
-        elif selected_raw_search_field == 'car_number':
-            done_query += " AND COALESCE(COALESCE(NULLIF(TRIM(ja_ho), ''), NULLIF(TRIM(car_number), '')), '') LIKE ?"
-            done_params.append(like_q)
-        elif selected_raw_search_field == 'receiving_date':
-            done_query += " AND COALESCE(receiving_date, '') LIKE ?"
-            done_params.append(like_q)
-        else:
-            done_query += '''
-                AND (
-                    COALESCE(name, '') LIKE ?
-                    OR COALESCE(code, '') LIKE ?
-                    OR COALESCE(COALESCE(NULLIF(TRIM(ja_ho), ''), NULLIF(TRIM(car_number), '')), '') LIKE ?
-                    OR COALESCE(receiving_date, '') LIKE ?
-                )
-            '''
-            done_params.extend([like_q, like_q, like_q, like_q])
-    done_query += '''
-        ORDER BY
-            name COLLATE NOCASE ASC,
-            CASE WHEN receiving_date IS NULL OR TRIM(receiving_date) = '' THEN 1 ELSE 0 END ASC,
-            receiving_date ASC,
-            id ASC
-    '''
-    cursor.execute(done_query, done_params)
-    done_rows_raw = [dict(row) for row in cursor.fetchall()]
-    done_rows_raw = attach_done_meta(done_rows_raw)
 
     if is_logistics:
         cursor.execute(
@@ -3823,6 +3787,10 @@ def raw_materials():
         reverse=True,
     )
 
+    # Keep the colour of each variety stable when switching tabs or filtering.
+    ordered_names = dict.fromkeys([*active_raw_name_tabs, *raw_name_options])
+    raw_tones = {name: index % 6 for index, name in enumerate(ordered_names)}
+
     def build_raw_groups(rows):
         groups = {}
         order = []
@@ -3839,6 +3807,8 @@ def raw_materials():
                 stock_color = 'danger'
 
             row_view = dict(row)
+            row_view['is_done'] = is_done_raw_row(row)
+            row_view['state_label'] = ('반출 완료' if row.get('done_kind') == 'export' else '사용완료') if row_view['is_done'] else '사용 중'
             row_view['total_stock_value'] = total_stock_value
             row_view['current_stock_value'] = current_stock_value
             row_view['used_quantity_value'] = used_quantity_value
@@ -3867,7 +3837,7 @@ def raw_materials():
         grouped_rows = []
         for idx, key in enumerate(order):
             group = groups[key]
-            group['color_index'] = idx % 6
+            group['color_index'] = raw_tones.get(group['name'], idx % 6) if not classic_raw_ui else idx % 6
             group['item_count'] = len(group['items'])
             grouped_rows.append(group)
         return grouped_rows
@@ -3878,32 +3848,44 @@ def raw_materials():
     ])
     if selected_done_date:
         done_source_rows = [
-            row for row in done_rows_raw
+            row for row in raw_materials
             if is_done_raw_row(row)
             and bool(row.get('_done_kind_match'))
             and str(row.get('done_date') or '').strip() == selected_done_date
         ]
     elif selected_done_scope == 'month':
         done_source_rows = [
-            row for row in done_rows_raw
+            row for row in raw_materials
             if is_done_raw_row(row)
             and bool(row.get('_done_kind_match'))
             and str(row.get('done_date') or '').strip().startswith(selected_done_month)
         ]
     else:
         done_source_rows = [
-            row for row in done_rows_raw
+            row for row in raw_materials
             if is_done_raw_row(row)
             and bool(row.get('_done_kind_match'))
         ]
     done_raw_groups = build_raw_groups(done_source_rows)
 
     conn_context.__exit__(None, None, None)
+    visible_groups = (build_raw_groups(sorted(raw_materials, key=is_done_raw_row)) if selected_tab == 'all'
+                      else done_raw_groups if selected_tab == 'done' else active_raw_groups)
+    for group in visible_groups:
+        rows = group['items']
+        if selected_tab == 'done':
+            rows.sort(key=lambda row: row.get('done_date') or '', reverse=True)
+        group['available'] = sum(row['current_stock_value'] for row in rows if not row['is_done'])
+        group['low'] = sum(not row['is_done'] and row['stock_color'] == 'danger' for row in rows)
+    if request.args.get('download') == 'xlsx':
+        key = request.args.get('group')
+        return _raw_inventory_excel([g for g in visible_groups if not key or g['group_key'] == key])
 
     return render_template(
         'raw_materials.html',
         user=session['user'],
         selected_tab=selected_tab,
+        classic_raw_ui=classic_raw_ui,
         raw_materials=raw_materials,
         raw_code_profiles=raw_code_profiles,
         raw_code_profiles_json=json.dumps(raw_code_profiles, ensure_ascii=False),
@@ -3923,10 +3905,48 @@ def raw_materials():
         integrated_search_workplaces=integrated_search_workplaces,
         current_workplace=workplace,
         server_today=today_local().isoformat(),
+        visible_groups=visible_groups,
         active_raw_groups=active_raw_groups,
         done_raw_groups=done_raw_groups,
         done_raw_rows=done_source_rows,
     )
+
+
+def _raw_inventory_excel(groups):
+    from io import BytesIO
+    from flask import send_file
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = '원초 관리'
+    sheet.append(['작업장', '코드', '원초명', '로트 ID', '상태', '자호', '입고일', '공급처', '박스당(속)',
+                  '총재고(속)', '사용량(속)', '현재고(속)', '가용 재고(속)', '완료일', '비고'])
+    for group in groups:
+        for row in group['items']:
+            sheet.append([row['workplace'], group['code'], group['name'], row['id'], row['state_label'],
+                          row.get('ja_ho') or row.get('car_number'), row.get('receiving_date'), row.get('supplier_name'),
+                          row.get('sheets_per_sok'), row['total_stock_value'], row['used_quantity_value'],
+                          row['current_stock_value'], 0 if row['is_done'] else row['current_stock_value'],
+                          row.get('done_date') if row['is_done'] else '', row.get('done_note') if row['is_done'] else ''])
+    for cells in sheet.iter_rows(min_row=2):
+        for cell in cells:
+            if isinstance(cell.value, str):
+                cell.data_type = 's'
+    for cell in sheet[1]:
+        cell.font = Font(color='FFFFFF', bold=True)
+        cell.fill = PatternFill('solid', fgColor='16375D')
+    for i, width in enumerate([20, 14, 24, 12, 15, 18, 16, 24, 14, 15, 15, 15, 17, 16, 48], 1):
+        sheet.column_dimensions[get_column_letter(i)].width = width
+    sheet.freeze_panes = 'A2'
+    sheet.auto_filter.ref = sheet.dimensions
+    out = BytesIO()
+    book.save(out)
+    out.seek(0)
+    return send_file(out, as_attachment=True, download_name=f'원초관리_{today_local()}.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
 @bp.route('/raw-materials/integrated-search')

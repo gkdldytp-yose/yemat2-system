@@ -1,0 +1,50 @@
+{% macro pending(kind, rows) %}
+{% set outbound = kind == 'export' %}
+{% set title = '반출' if outbound else '입고' %}
+<section class="mc" data-flow="{{ kind }}">
+    <header>
+        <h3>3 &nbsp;{{ title }} 대기 <span>{{ rows|length }}건</span></h3>
+        {% if rows %}
+        <input type="search" aria-label="{{ title }} 대기 검색" placeholder="자재명 · 코드 · 로트 · 메모 검색">
+        <a href="#reqPane{{ kind|capitalize }}">↑ 자재 추가</a>
+        {% endif %}
+    </header>
+    {% if rows and outbound %}
+    <div class="mc-batch">
+        <label><input type="checkbox" class="mc-all"> 표시 항목 전체 선택</label>
+        <button type="button" class="mc-next mc-many" disabled>선택 반출</button>
+    </div>
+    {% endif %}
+    <p class="mc-empty" {% if rows %}hidden{% endif %}>{{ '검색 결과가 없습니다.' if rows else '처리할 요청이 없습니다.' }}</p>
+    {% for r in rows %}
+    {% set defaults = r.receipt_lot_defaults or {} %}
+    <article data-id="{{ r.id }}">
+        <div class="mc-info">
+            {% if outbound %}<input type="checkbox" aria-label="{{ r.material_name }} 선택" value="{{ r.id }}">{% endif %}
+            <div>
+                <small>{{ r.requested_at[:16] if r.requested_at else '-' }} · {{ r.requester_workplace }} · #{{ r.id }}</small>
+                <strong>{{ r.material_name }} <span>{{ r.material_code }}</span></strong>
+                {% if outbound %}<div class="mc-lot">로트 {{ r.material_lot or '-' }} · {{ r.reason or '-' }} {{ r.reason_detail or '' }}</div>{% endif %}
+                {% if r.note %}<div class="mc-note">메모 · {{ r.note }}</div>{% endif %}
+            </div>
+        </div>
+        <div class="mc-amount"><small>요청 수량</small><b>{{ '{:,.2f}'.format(r.requested_quantity or 0).rstrip('0').rstrip('.') }} {{ r.unit or '' }}</b></div>
+        <div class="mc-actions">
+            {% if r.status == '요청' %}
+            <button type="button" class="mc-next js-open-{{ 'export' if outbound else 'receipt' }}-complete"
+                data-req-id="{{ r.id }}" data-qty="{{ r.requested_quantity }}" data-name="{{ r.material_name }}" data-code="{{ r.material_code }}" data-unit="{{ r.unit or '' }}"
+                data-receiving-date="{{ defaults.receiving_date or '' }}" data-manufacture-date="{{ defaults.manufacture_date or '' }}"
+                data-expiry-date="{{ defaults.expiry_date or '' }}" data-manufacture-unknown="{{ defaults.manufacture_date_unknown or 0 }}"
+                data-expiry-unknown="{{ defaults.expiry_date_unknown or 0 }}">{{ title }} 입력</button>
+            <form method="POST" action="/{{ kind }}-requests/{{ r.id }}/delete" onsubmit="return confirm('이 요청을 삭제할까요?')"><button>삭제</button></form>
+            {% else %}{{ r.status }}{% endif %}
+        </div>
+    </article>
+    {% endfor %}
+    {% if rows %}
+    <footer><a href="#{{ kind }}StatusPendingBtn">↑ 대기 목록 처음으로</a>
+        <form method="POST" action="/{{ kind }}-requests/delete-all-pending" onsubmit="return confirm('검색에서 숨겨진 항목까지 이 작업장의 대기 요청 전체를 삭제할까요?')"><button>대기 전체 삭제</button></form>
+    </footer>
+    {% endif %}
+</section>
+{% endmacro %}

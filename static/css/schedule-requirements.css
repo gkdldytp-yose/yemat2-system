@@ -1,0 +1,108 @@
+﻿#requirementsView {
+    --rq-bg: #fff;
+    --rq-head: #edf4fc;
+    --rq-line: #c9d7e9;
+    --rq-muted: #4c6079;
+    --rq-blue: #0068bd;
+    --rq-red: #ab253f;
+    min-width: 0;
+    container-type: inline-size;
+    font-variant-numeric: tabular-nums;
+}
+html[data-theme=dark] #requirementsView {
+    --rq-bg: #061324;
+    --rq-head: #102844;
+    --rq-line: #233e5e;
+    --rq-muted: #b8cee7;
+    --rq-blue: #49baff;
+    --rq-red: #ff97a8;
+    color: #f4f8ff;
+    color-scheme: dark;
+}
+#requirementsView [hidden] {display: none !important}
+#requirementsView .req-topbar {align-items: center; gap: 12px; margin-bottom: 14px}
+#requirementsHeading {margin: 0 0 4px; font-size: 24px; color: inherit}
+#requirementsView .req-muted {color: var(--rq-muted)}
+#requirementsView .req-summary-metrics {grid-template-columns: repeat(3,minmax(0,1fr)); margin-bottom: 14px}
+#requirementsView .req-summary-metric,
+#requirementsView .req-section,
+#requirementsView .req-product-card {
+    background: var(--rq-bg);
+    border: 1px solid var(--rq-line);
+    border-radius: 11px;
+    box-shadow: none;
+}
+#requirementsView .req-summary-metric {min-height: 72px}
+#requirementsView .req-summary-metric.danger {border-color: color-mix(in srgb,var(--rq-red) 50%,var(--rq-line))}
+#requirementsView .req-summary-metric-icon {color: var(--rq-blue)}
+#requirementsView .req-summary-metric-label {color: var(--rq-muted)}
+#requirementsView .req-summary-metric-value {color: inherit}
+#requirementsView .req-summary-metric.danger .req-summary-metric-value {color: var(--rq-red)}
+#requirementsView .req-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px;
+    margin-bottom: 10px;
+    background: var(--rq-bg);
+    border: 1px solid var(--rq-line);
+    border-radius: 11px;
+}
+#requirementsView .req-tabs {display: flex; margin: 0; border: 0; background: transparent; padding: 0; box-shadow: none}
+#requirementsView :is(.req-tab-btn,.req-refresh-btn,.req-order-btn) {
+    border: 1px solid var(--rq-line);
+    border-radius: 7px;
+    background: var(--rq-head);
+    color: inherit;
+    box-shadow: none;
+    min-height: 38px;
+}
+#requirementsView :is(.req-tab-btn.active,.req-order-btn) {background:#0567d8;color:#fff;border-color:#269dff}
+#requirementsView button:disabled {opacity:.55; cursor:default}
+#requirementsView :is(button,input,select):focus-visible {outline:2px solid var(--rq-blue);outline-offset:2px}
+#requirementsView .req-search {flex: 1 1 190px; min-width:0}
+#requirementsView :is(#reqSearch,#reqProductSelect) {
+    width:100%; min-height:38px; padding:6px 10px;
+    border:1px solid var(--rq-line); border-radius:7px; background:var(--rq-bg); color:inherit; font:inherit;
+}
+#requirementsView .req-check {display:flex; align-items:center; gap:5px; font-size:13px; font-weight:700; white-space:nowrap}
+#requirementsView .req-check input {width:auto; margin:0; accent-color:#0567d8}
+#requirementsView .req-section {margin-top:12px}
+#requirementsView :is(.req-title,.req-product-head) {
+    padding:10px 14px; margin:0; background:var(--rq-head);
+    border-bottom:1px solid var(--rq-line); color:inherit;
+}
+#requirementsView .req-table {width:100%; min-width:0; table-layout:fixed; margin:0}
+#requirementsView .req-table :is(th,td) {
+    padding:8px 10px; color:inherit; border-color:var(--rq-line);
+    white-space:normal; overflow-wrap:anywhere;
+}
+#requirementsView .req-table thead th {background:var(--rq-bg); color:var(--rq-muted)}
+#requirementsView .req-table th:first-child {width:13%}
+#requirementsView .req-table th:nth-child(2) {width:42%}
+#requirementsView .req-group-row td {background:var(--rq-head); color:var(--rq-blue); text-align:left; font-weight:750}
+#requirementsView .req-data-row.is-short td:last-child {background:color-mix(in srgb,var(--rq-red) 9%,var(--rq-bg))}
+#requirementsView .req-qty.shortage-bad {color:var(--rq-red)}
+#requirementsView .req-qty.need {color:var(--rq-blue)}
+#requirementsView .req-empty {margin:0; padding:15px; color:var(--rq-muted); font-size:13px}
+#requirementsView .req-product-select-wrap {display:block; max-width:480px; margin-top:12px}
+#requirementsView .req-product-select-wrap label {color:var(--rq-muted)}
+#requirementsView .req-product-note {margin:6px 0 12px; font-size:13px}
+
+@container (max-width:640px) {
+    #requirementsView .req-summary-metric {padding:8px; gap:4px}
+    #requirementsView .req-summary-metric-icon {display:none}
+    #requirementsView .req-topbar {align-items:flex-start}
+    #requirementsView .req-actions {justify-content:flex-start}
+    #requirementsView .req-table,
+    #requirementsView .req-table tbody {display:block}
+    #requirementsView .req-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    #requirementsView .req-data-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--rq-line)}
+    #requirementsView .req-data-row td {display:block;border:0;padding:5px 8px}
+    #requirementsView .req-data-row td:first-child {grid-column:1/-1;color:var(--rq-muted);font-size:12px;text-align:left}
+    #requirementsView .req-data-row td:nth-child(2) {grid-column:1/-1}
+    #requirementsView .req-data-row .num {text-align:center}
+    #requirementsView .req-data-row .num::before {content:attr(data-label);display:block;color:var(--rq-muted);font-size:11px}
+    #requirementsView .req-group-row, #requirementsView .req-group-row td {display:block;width:100%}
+}

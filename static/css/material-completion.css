@@ -1,0 +1,94 @@
+.mc, #receiptCompleteModal, #exportCompleteModal {
+    --action:#08786e;
+    --hint:color-mix(in srgb,var(--action) 10%,var(--panel-bg));
+    --line:1px solid var(--panel-border);
+    font-variant-numeric:tabular-nums;
+    color:var(--text-primary);
+    overflow-wrap:anywhere;
+}
+.mc[data-flow=export], #exportCompleteModal {--action:#b44810}
+#requestCard :is(.req-pane,.issue-status-btn) {scroll-margin-top:9rem}
+.mc {padding:1rem;background:var(--panel-bg);border:var(--line);border-radius:18px}
+.mc :is(header,footer,.mc-actions,.mc-batch,label,.mc-info),.mc-check {display:flex;align-items:center;gap:.65rem}
+.mc :is(header,footer,.mc-batch),.mc-check {justify-content:space-between;flex-wrap:wrap}
+.mc h3 {margin:0 auto 0 0;font-size:1.06rem}
+.mc :is(a,small,span,footer),.mc-context {font-size:.84rem;color:var(--text-secondary)}
+.mc strong {display:block;margin:.2rem 0;font-size:1.02rem}
+.mc :is(strong,h3) span {display:inline-block;padding:3px 8px;background:var(--hint);border-radius:9px}
+.mc input[type=search] {width:min(100%,360px);min-height:44px}
+.mc input[type=checkbox] {width:21px;height:21px;accent-color:var(--action);flex:none;cursor:pointer}
+.mc article {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:1.5rem;align-items:center;padding:1rem;margin-top:.65rem;border:var(--line);border-radius:14px;cursor:pointer}
+.mc article:is(:hover,:focus-within,:has(:checked)) {border-color:var(--action);background:var(--hint)}
+.mc-amount {display:grid;text-align:right;gap:.25rem}
+.mc-amount b {font-size:1.15rem}
+.mc-batch,.mc footer {margin-top:.8rem}
+.mc form {margin:0}
+.mc button,.mc-check button,#receiptCompleteModal .receiving button {cursor:pointer;font-weight:700;font-size:.86rem;min-height:40px;background:var(--panel-bg-soft);border:var(--line);color:var(--text-primary);padding:0 .75rem;border-radius:10px}
+.mc button.mc-next,:is(#receiptCompleteModal,#exportCompleteModal) button[type=submit] {background:var(--action)!important;color:white!important;border:none;min-height:44px}
+.mc button:disabled {opacity:.55;cursor:default}
+.mc form button:hover {color:#e34b56}
+.mc-lot,.mc-note {font-size:.9rem;line-height:1.6}
+.mc-empty {text-align:center;padding:1rem}
+.mc [hidden],#exportSummaryQty,#exportCompleteModal [hidden],#receiptCompleteModal .mc-divided .receipt-modal-grid>.receipt-field:nth-child(-n+3) {display:none!important}
+.mc-check {background:var(--hint);border-radius:12px;padding:.45rem .75rem;margin:.5rem 0 .85rem;font-size:.89rem;font-weight:bold}
+.mc-warn,.mc-old label {color:#dc7819!important}
+.mc-context>div {padding:.55rem 0;border-bottom:var(--line);margin-bottom:.6rem}
+:is(#receiptCompleteModal,#exportCompleteModal) .receipt-modal {max-height:94dvh;width:min(780px,100%);max-width:100%}
+:is(#receiptCompleteModal,#exportCompleteModal) .receipt-modal-summary {grid-template-columns:1.6fr 1fr 1fr;margin:0}
+:is(#receiptCompleteModal,#exportCompleteModal) :is(.receipt-modal-summary,.receipt-modal-grid,.receipt-split-row)>*,#requestCard .issue-status-table td {min-width:0}
+:is(#receiptCompleteModal,#exportCompleteModal) input {width:100%;min-width:0;min-height:43px;box-sizing:border-box}
+:is(#receiptCompleteModal,#exportCompleteModal) .receipt-modal-actions {margin-top:.65rem}
+#receiptCompleteModal .receipt-split-row {grid-template-columns:88px 88px repeat(3,minmax(0,1fr))}
+#receiptCompleteModal .receipt-split-row-head {flex-wrap:wrap}
+#receiptCompleteModal .receiving button {min-height:32px}
+#receiptCompleteModal .receipt-modal-grid > .receipt-field:nth-child(-n+3) > .receipt-field-head {
+    padding-top: 0;
+    min-height: 32px;
+}
+#requestCard .issue-status-pane .issue-note-box {white-space:normal;max-width:none;overflow-wrap:anywhere}
+@media(max-width:1000px){
+    #requestCard .issue-date-pane.active :is(table,tbody) {display:block!important;min-width:0!important;width:100%!important}
+    #requestCard .issue-date-pane thead {display:none}
+    #requestCard .issue-date-pane tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--panel-border);border-radius:14px;overflow:hidden;margin:.65rem 0}
+    #requestCard .issue-date-pane td {display:block;padding:.5rem!important;white-space:normal!important;overflow-wrap:anywhere;border:0!important;width:auto!important;text-align:left}
+    #requestCard .issue-date-pane td:nth-child(3) {grid-column:1/-1;grid-row:1;font-weight:bold}
+    #requestCard .issue-date-pane td:last-child {grid-column:1/-1}
+    #requestCard .issue-date-pane td:nth-child(4)::before {content:'요청 ';font-size:.8rem}
+    #requestCard #exportStatusCompletedPane td:nth-child(4)::before {content:'로트 '}
+    #requestCard #exportStatusCompletedPane td:nth-child(5)::before {content:'반출 '}
+    #requestCard .issue-date-pane td:nth-child(6)::before {content:'완료 ';font-size:.8rem}
+}
+@media(max-width:760px){
+    .mc {padding:.65rem}
+    .mc article {grid-template-columns:1fr auto;gap:.65rem;padding:.8rem}
+    .mc-info {grid-column:1/-1}
+    .mc-amount {text-align:left}
+    .mc-actions {gap:.3rem}
+    .mc button {padding:0 .65rem}
+    .mc header input {order:3;width:100%!important}
+    #requestCard .issue-status-tabs {flex-wrap:wrap}
+    :is(#receiptCompleteModal,#exportCompleteModal) {padding:.35rem;align-items:flex-end}
+    :is(#receiptCompleteModal,#exportCompleteModal) :is(.receipt-modal-body,.receipt-modal-head) {padding:.8rem}
+    :is(#receiptCompleteModal,#exportCompleteModal) .receipt-modal-summary {grid-template-columns:1fr 1fr;gap:.45rem}
+    :is(#receiptCompleteModal,#exportCompleteModal) .receipt-summary-item:first-child {grid-column:1/-1}
+    :is(#receiptCompleteModal,#exportCompleteModal) .receipt-summary-item {padding:.6rem}
+    :is(#receiptCompleteModal,#exportCompleteModal) .receipt-modal-grid,#receiptCompleteModal .receipt-split-row {grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+    #receiptCompleteModal .receipt-modal-grid>.receipt-field:first-child,#receiptCompleteModal .receipt-split-cell:nth-child(3) {grid-column:1/-1}
+    .mc-time {grid-template-columns:1.3fr 1fr!important}
+    :is(#receiptCompleteModal,#exportCompleteModal) .receipt-field-head {flex-wrap:wrap}
+    :is(#receiptCompleteModal,#exportCompleteModal) input {padding:.45rem;font-size:16px}
+    .mc-check {padding:.35rem;gap:.35rem}
+}
+.mc input[type=search],.mc-links button {
+    padding:.6rem .8rem;border-radius:11px;background:var(--input-bg);border:1px solid var(--input-border);color:var(--text-primary);font-size:.94rem
+}
+.mc-links {display:flex;flex-wrap:wrap;gap:.5rem;padding-block:.8rem}
+.mc-links button {font-weight:700;cursor:pointer;min-height:42px}
+.mc-links button:hover {border-color:var(--text-secondary)}
+.mc input[type=search]::placeholder {color:var(--text-secondary)}
+html[data-theme=dark] :is(#receiptCompleteModal,#exportCompleteModal) input {color-scheme:dark}
+#requestCard .issue-date-tabs {flex-wrap:wrap;overflow:visible}
+@media(max-width:540px){
+    #requestCard .issue-date-tabs .issue-date-btn:nth-child(n+3):not(.active) {display:none}
+    .mc header input {font-size:16px}
+}

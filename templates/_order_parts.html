@@ -1,0 +1,47 @@
+{% macro exclusions(export,can_prod) %}
+{% if export.excluded_dates %}
+<div class="export-excluded-wrap">
+    <button type="button" class="export-excluded-toggle"
+        aria-expanded="false"
+        aria-controls="exportExcludedDates{{ export.id }}"
+        onclick="event.stopPropagation(); toggleExportExcludedDates(this);">
+        제외 일정 {{ export.excluded_dates|length }}건 보기
+    </button>
+    <div id="exportExcludedDates{{ export.id }}" class="export-excluded-panel" hidden>
+    <div class="export-excluded-label">제외된 일정</div>
+    <div class="export-excluded-list">
+        {% for excluded_date in export.excluded_dates %}
+        <form method="POST" action="/schedules/export/{{ export.id }}/restore-date" class="export-excluded-chip-form" onsubmit="return confirm('{{ excluded_date }} 일정을 다시 추가하시겠습니까?');">
+            <input type="hidden" name="scheduled_date" value="{{ excluded_date }}">
+            <span class="export-excluded-chip-date">{{ excluded_date }}</span>
+            {% if can_prod %}
+            <button type="submit" class="export-restore-btn">복구</button>
+            {% endif %}
+        </form>
+        {% endfor %}
+    </div>
+    </div>
+</div>
+{% endif %}
+
+{% endmacro %}
+{% macro components(item,can_prod) %}
+{% set component_plans = item.finished_product_component_plans or item['items'] %}
+<div class="set-component-plan-list">
+{% for component in component_plans %}
+{% set component_deduction = item.stock_deduction_by_product.get(component.component_product_id) %}
+<div class="set-component-plan{% if can_prod and component.component_product_id %} set-stock-deduct-clickable{% endif %}"
+    {% if can_prod and component.component_product_id %}data-set-stock-deduct="1" data-set-schedule-id="{{ item.id }}" data-product-id="{{ component.component_product_id }}" data-product-name="{{ component.component_product_name or '' }}" data-workplace="{{ component.workplace or item.workplace or '' }}" title="클릭하여 재고 차감 및 특이사항 등록"{% endif %}>
+    {% if component.finished_product_name %}
+    <div class="set-component-plan-finished">{{ component.finished_product_name }} · 계획 {{ export_box(component.planned_boxes) }}</div>
+    {% endif %}
+    <div class="set-component-plan-detail">
+        <span>{{ component.component_product_name }}</span>
+        <span class="set-component-plan-quantity">{{ export_box(component.required_quantity) }}</span>
+    </div>
+    {% if component_deduction %}<span class="set-stock-deduction-badge">재고 차감 {{ export_box(component_deduction.quantity) }}</span>{% endif %}
+</div>
+{% endfor %}
+</div>
+
+{% endmacro %}

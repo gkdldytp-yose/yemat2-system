@@ -1,918 +1,7 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}생산 상세{% endblock %}
 {% block extra_css %}
-<style>
-.sec{background:white;border:1px solid #e2e8f0;border-radius:14px;padding:1.5rem;margin-bottom:1.25rem;box-shadow:0 1px 3px rgba(15,23,42,.05);}
-.sec h3{font-size:1.1rem;color:#2c3e50;border-bottom:2px solid #667eea;padding-bottom:0.5rem;margin-bottom:1rem;}
-.info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;}
-.production-info-hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,.42fr);gap:1rem 2rem;grid-column:1 / -1;padding:1.2rem 1.35rem 1.1rem;border:1px solid #dbeafe;border-radius:18px;background:linear-gradient(135deg,#f8fbff 0%,#eef6ff 100%);}
-.production-info-id{position:absolute;right:1.2rem;top:.75rem;font-size:.72rem;font-weight:800;color:#64748b;letter-spacing:.04em;}
-.production-info-id strong{margin-left:.3rem;color:#334155;font-size:.82rem;}
-.production-info-product .lbl,.production-info-date .lbl{font-size:.8rem;font-weight:800;color:#52657d;margin-bottom:.42rem;}
-.production-info-label-row{display:flex;align-items:center;gap:.55rem;margin-bottom:.42rem;}
-.production-info-label-row .lbl{margin:0;}
-.production-product-code{display:inline-flex;align-items:center;padding:.16rem .48rem;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#475569;font-size:.69rem;font-weight:850;letter-spacing:.02em;line-height:1.2;}
-.production-info-product .val{font-size:1.45rem;font-weight:900;color:#172554;line-height:1.25;}
-.production-info-date{padding-top:1.55rem;}
-.production-info-date .val{font-size:1.28rem;font-weight:900;color:#1d4ed8;}
-.production-info-date input{font-size:1.04rem;font-weight:800;}
-.production-core-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-column:1 / -1;gap:.65rem;align-items:stretch;}
-.production-core-metrics .info-item{min-width:0;}
-.production-core-metrics .info-item:not(.production-qty-card){display:flex;flex-direction:column;justify-content:center;padding:.62rem .85rem;border:1px solid #e2e8f0;border-radius:13px;background:#fafcff;}
-.production-core-metrics .info-item:not(.production-qty-card) .lbl{margin-bottom:.12rem;}
-.production-core-metrics .info-item:not(.production-qty-card) .val{font-size:1rem;font-weight:850;color:#1e3a5f;}
-.production-core-metrics .production-qty-card{min-height:0;padding:.58rem .85rem .62rem;border-radius:13px;}
-.production-core-metrics .production-qty-head{align-items:center;flex-wrap:nowrap;}
-.production-core-metrics .production-qty-card .lbl{margin-bottom:.1rem;}
-.production-core-metrics .production-qty-card .val{font-size:1.05rem;line-height:1.22;}
-.production-core-metrics .production-qty-card .production-qty-badge{padding:.16rem .48rem;font-size:.61rem;white-space:nowrap;}
-.production-core-metrics .production-qty-note{margin-top:.18rem;font-size:.66rem;line-height:1.3;}
-.production-core-metrics .production-qty-card.actual-emphasis,
-.production-core-metrics .production-qty-card.actual-box-emphasis{box-shadow:0 4px 14px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.65);}
-.production-core-metrics .production-qty-card.actual-emphasis::before,
-.production-core-metrics .production-qty-card.actual-box-emphasis::before{display:none;}
-.info-item.production-qty-card{position:relative;overflow:hidden;border:1px solid transparent;border-radius:24px;padding:.9rem 1rem .85rem;backdrop-filter:blur(10px);}
-.info-item .lbl{font-size:0.78rem;color:#999;margin-bottom:0.2rem;}
-.info-item .val{font-weight:600;font-size:0.95rem;white-space:normal;word-break:break-word;line-height:1.35;}
-.production-qty-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem;flex-wrap:wrap;}
-.production-qty-badge{display:inline-flex;align-items:center;padding:.26rem .7rem;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95) 0%,rgba(224,242,254,.94) 100%);color:#0284c7;font-size:.68rem;font-weight:900;line-height:1.15;border:1px solid rgba(103,232,249,.65);box-shadow:0 0 12px rgba(34,211,238,.18), inset 0 1px 0 rgba(255,255,255,.95);}
-.production-qty-badge.actual-box-badge{background:linear-gradient(180deg,rgba(255,255,255,.96) 0%,rgba(255,237,213,.95) 100%);color:#ea580c;border-color:rgba(251,146,60,.58);box-shadow:0 0 12px rgba(251,146,60,.18), inset 0 1px 0 rgba(255,255,255,.96);}
-.production-qty-card.actual-emphasis{
-    border-color:rgba(103,232,249,.72);
-    background:
-        radial-gradient(circle at top left, rgba(255,255,255,.95) 0%, rgba(255,255,255,0) 34%),
-        radial-gradient(circle at 88% 18%, rgba(125,211,252,.34) 0%, rgba(125,211,252,0) 26%),
-        linear-gradient(135deg, rgba(240,249,255,.98) 0%, rgba(224,242,254,.98) 46%, rgba(236,254,255,.99) 100%);
-    box-shadow:
-        0 0 0 1px rgba(186,230,253,.42),
-        0 0 18px rgba(34,211,238,.18),
-        0 0 34px rgba(56,189,248,.16),
-        inset 0 1px 0 rgba(255,255,255,.96);
-}
-.production-qty-card.actual-box-emphasis{
-    border-color:rgba(251,146,60,.72);
-    background:
-        radial-gradient(circle at top left, rgba(255,255,255,.96) 0%, rgba(255,255,255,0) 36%),
-        radial-gradient(circle at 86% 18%, rgba(251,191,36,.28) 0%, rgba(251,191,36,0) 24%),
-        linear-gradient(135deg, rgba(255,251,235,.99) 0%, rgba(255,237,213,.98) 50%, rgba(255,247,237,.99) 100%);
-    box-shadow:
-        0 0 0 1px rgba(253,186,116,.34),
-        0 0 18px rgba(251,146,60,.16),
-        0 0 32px rgba(249,115,22,.12),
-        inset 0 1px 0 rgba(255,255,255,.96);
-}
-.production-qty-card.actual-box-emphasis::before{
-    content:"";
-    position:absolute;
-    inset:auto 18px -34px auto;
-    width:128px;
-    height:128px;
-    border-radius:999px;
-    background:radial-gradient(circle, rgba(251,146,60,.22) 0%, rgba(251,146,60,0) 72%);
-    pointer-events:none;
-}
-.production-qty-card.actual-box-emphasis::after{
-    content:"";
-    position:absolute;
-    inset:1px;
-    border-radius:22px;
-    border:1px solid rgba(255,255,255,.46);
-    pointer-events:none;
-}
-.production-qty-card.actual-box-emphasis .lbl{color:#c2410c;text-shadow:0 0 12px rgba(253,186,116,.18);}
-.production-qty-card.actual-box-emphasis .val{font-size:1.16rem;font-weight:900;color:#7c2d12;letter-spacing:.01em;text-shadow:0 0 14px rgba(251,146,60,.1);}
-.production-qty-card.actual-emphasis::before{
-    content:"";
-    position:absolute;
-    inset:auto auto -32px -16px;
-    width:120px;
-    height:120px;
-    border-radius:999px;
-    background:radial-gradient(circle, rgba(34,211,238,.22) 0%, rgba(34,211,238,0) 72%);
-    pointer-events:none;
-}
-.production-qty-card.actual-emphasis::after{
-    content:"";
-    position:absolute;
-    inset:1px;
-    border-radius:22px;
-    border:1px solid rgba(255,255,255,.48);
-    pointer-events:none;
-}
-.production-qty-card.actual-emphasis .lbl{color:#0369a1;text-shadow:0 0 12px rgba(125,211,252,.18);}
-.production-qty-card.actual-emphasis .val{font-size:1.16rem;font-weight:900;color:#082f49;letter-spacing:.01em;text-shadow:0 0 14px rgba(34,211,238,.12);}
-.production-qty-note{margin-top:.42rem;font-size:.76rem;font-weight:700;color:#0f766e;line-height:1.45;opacity:.92;}
-.product-title-row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;}
-.product-title-actions{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;}
-.product-spec-btn{display:inline-flex;align-items:center;justify-content:center;padding:.42rem .82rem;border-radius:999px;font-size:.8rem;font-weight:800;text-decoration:none;line-height:1.2;}
-.product-spec-btn.view{
-    position:relative;
-    gap:.4rem;
-    padding:.58rem 1rem;
-    background:linear-gradient(135deg,#2563eb 0%,#1d4ed8 100%);
-    border:1px solid #2563eb;
-    color:#ffffff;
-    box-shadow:0 10px 22px rgba(37,99,235,.24), inset 0 0 0 1px rgba(255,255,255,.12);
-}
-.product-spec-btn.view::before{
-    content:"📘";
-    font-size:.95rem;
-    line-height:1;
-}
-.product-spec-btn.view::after{
-    content:"";
-    position:absolute;
-    inset:-3px;
-    border-radius:999px;
-    border:1px solid rgba(59,130,246,.34);
-    pointer-events:none;
-}
-.product-spec-btn.view:hover{
-    transform:translateY(-1px);
-    background:linear-gradient(135deg,#1d4ed8 0%,#1e40af 100%);
-    border-color:#1d4ed8;
-    color:#ffffff;
-    box-shadow:0 14px 26px rgba(37,99,235,.3), inset 0 0 0 1px rgba(255,255,255,.14);
-}
-.product-spec-btn.register{background:#ecfdf5;border:1px solid #86efac;color:#166534;}
-.product-spec-btn.register:hover{background:#dcfce7;border-color:#4ade80;color:#166534;}
-.product-spec-btn.schedule-link{gap:.38rem;background:#eef2ff;border:1px solid #a5b4fc;color:#3730a3;box-shadow:0 5px 14px rgba(79,70,229,.13);}
-.product-spec-btn.schedule-link:hover{background:#e0e7ff;border-color:#818cf8;color:#312e81;transform:translateY(-1px);}
-html[data-theme="dark"] .product-spec-btn.schedule-link{background:rgba(67,56,202,.25);border-color:rgba(129,140,248,.6);color:#c7d2fe;}
-html[data-theme="dark"] .product-spec-btn.schedule-link:hover{background:rgba(79,70,229,.38);color:#e0e7ff;}
-.note-textarea{width:100%;padding:0.55rem 0.65rem;border:2px solid #667eea;border-radius:8px;box-sizing:border-box;font-size:0.9rem;line-height:1.45;resize:vertical;min-height:74px;font-family:inherit;}
-.ainput,
-.note-textarea:not([readonly]),
-.info-item input:not([type="hidden"]):not([readonly]),
-.info-item select:not([disabled]),
-.raw-input-row input:not([type="hidden"]):not([readonly]),
-.raw-input-row textarea:not([readonly]),
-.expiry-split-field input:not([readonly]),
-.expiry-split-sample-field input:not([readonly]){
-    border-color:#cbd5e1 !important;
-    box-shadow:none;
-    transition:border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
-}
-.ainput:focus,
-.note-textarea:not([readonly]):focus,
-.info-item input:not([type="hidden"]):not([readonly]):focus,
-.info-item select:not([disabled]):focus,
-.raw-input-row input:not([type="hidden"]):not([readonly]):focus,
-.raw-input-row textarea:not([readonly]):focus,
-.expiry-split-field input:not([readonly]):focus,
-.expiry-split-sample-field input:not([readonly]):focus{
-    outline:none;
-    border-color:#2563eb !important;
-    box-shadow:0 0 0 3px rgba(59,130,246,.15);
-}
-.note-textarea[readonly]{background:#f8fafc;color:#475569;}
-.note-textarea.auto-grow{min-height:42px;height:42px;max-height:112px;resize:none;overflow-y:auto;}
-.note-suggestion-row{margin-top:0.45rem;}
-.note-suggestion-wrap{position:relative;}
-.note-suggestion-select{width:100%;min-width:0;padding:0.38rem 2.35rem 0.38rem 0.55rem;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#475569;font-size:0.78rem;}
-.note-suggestion-select:focus{outline:none;border-color:#93c5fd;box-shadow:0 0 0 3px rgba(147,197,253,.2);}
-.note-suggestion-remove{position:absolute;top:50%;right:5px;transform:translateY(-50%);width:24px;height:24px;border:none;border-radius:6px;background:#fff1f2;color:#dc2626;font-size:0.95rem;font-weight:900;cursor:pointer;line-height:1;display:inline-flex;align-items:center;justify-content:center;}
-.note-suggestion-remove:hover{background:#ffe4e6;border-color:#fda4af;}
-.personnel-input-highlight{
-    border:1px solid #cbd5e1 !important;
-    box-shadow:none !important;
-    background:#ffffff !important;
-    color:#0f172a !important;
-    }
-.production-save-bar{position:fixed;z-index:1100;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem max(1.25rem,calc((100vw - 1360px) / 2));border-top:1px solid #dbe4f0;background:rgba(255,255,255,.96);box-shadow:0 -8px 24px rgba(15,23,42,.1);backdrop-filter:blur(12px);}
-.production-save-copy{display:flex;align-items:center;gap:.55rem;min-width:0;color:#475569;font-size:.82rem;font-weight:700;}
-.production-save-copy strong{color:#1e3a5f;}
-.production-input-status{display:inline-flex;align-items:center;padding:.22rem .55rem;border:1px solid #f5c76a;border-radius:999px;background:#fffbeb;color:#a16207;font-size:.72rem;font-weight:900;white-space:nowrap;}
-.production-input-status.complete{border-color:#86efac;background:#f0fdf4;color:#15803d;}
-.needs-input{border-color:#f0b44d !important;background:#fffdf5 !important;box-shadow:0 0 0 3px rgba(245,158,11,.1) !important;}
-.production-save-actions{display:flex;align-items:center;justify-content:flex-end;gap:.38rem;flex-wrap:wrap;padding:.3rem;border:1px solid #dbe4f0;border-radius:14px;background:#f8fafc;box-shadow:inset 0 1px 0 rgba(255,255,255,.8);}
-.production-save-actions .production-save-btn{display:inline-flex;align-items:center;justify-content:center;gap:.38rem;min-height:40px;padding:.55rem .85rem!important;border:1px solid transparent!important;border-radius:10px!important;font-size:.82rem!important;font-weight:900!important;line-height:1;letter-spacing:-.01em;box-shadow:none!important;transition:transform .15s ease,background .15s ease,border-color .15s ease,box-shadow .15s ease;}
-.production-save-actions .production-save-btn:hover{transform:translateY(-1px);}
-.production-save-actions .save-cancel{border-color:#cbd5e1!important;background:#fff!important;color:#475569!important;}
-.production-save-actions .save-cancel:hover{border-color:#94a3b8!important;background:#f1f5f9!important;color:#334155!important;}
-.production-save-actions .save-temp{border-color:#bfdbfe!important;background:#eff6ff!important;color:#1d4ed8!important;}
-.production-save-actions .save-temp:hover{border-color:#60a5fa!important;background:#dbeafe!important;color:#1e40af!important;}
-.production-save-actions .save-complete{min-width:132px;border-color:#2563eb!important;background:linear-gradient(135deg,#2563eb,#1d4ed8)!important;color:#fff!important;box-shadow:0 5px 12px rgba(37,99,235,.25)!important;}
-.production-save-actions .save-complete:hover{background:linear-gradient(135deg,#1d4ed8,#1e40af)!important;box-shadow:0 8px 16px rgba(37,99,235,.32)!important;}
-.save-action-icon{font-size:.92rem;line-height:1;}
-#productionUsageForm{padding-bottom:5.5rem;}
-.personnel-input-highlight:focus{
-    border-color:#2563eb !important;
-    box-shadow:0 0 0 3px rgba(59,130,246,.15) !important;
-    background:#ffffff !important;
-    color:#0f172a !important;
-}
-.personnel-input-highlight::placeholder{
-    color:#64748b !important;
-    opacity:1;
-}
-.personnel-input-muted{
-    border:1px solid #334155 !important;
-    box-shadow:none !important;
-    background:#e2e8f0 !important;
-    color:#64748b !important;
-    cursor:not-allowed;
-}
-.personnel-input-muted:focus{
-    border-color:#334155 !important;
-    box-shadow:none !important;
-    background:#e2e8f0 !important;
-    color:#64748b !important;
-}
-.personnel-input-muted::placeholder{
-    color:#94a3b8 !important;
-    opacity:1;
-}
-.personnel-management .personnel-grid{padding:.85rem 1rem;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;}
-.personnel-management .personnel-grid .info-item .lbl{font-weight:800;color:#475569;}
-.personnel-disabled-note{
-    margin-top:0.65rem;
-    padding:0.7rem 0.9rem;
-    border:1px solid rgba(148,163,184,.24);
-    border-radius:10px;
-    background:rgba(148,163,184,.08);
-    color:#cbd5e1;
-    font-size:0.82rem;
-}
-.raw-card{border:2px solid #e1e8ed;border-radius:8px;padding:1rem;margin-bottom:0.75rem;cursor:pointer;transition:all 0.2s;}
-.raw-card:hover{border-color:#667eea;background:#f8f9ff;}
-.raw-card.active{border-color:#27ae60;background:#f0fff4;}
-.register-material-info-row td{padding:.55rem .8rem .75rem !important;background:linear-gradient(90deg,rgba(124,58,237,.07),rgba(99,102,241,.025)) !important;}
-.register-lot-panel{display:flex;align-items:flex-end;gap:.65rem;flex-wrap:wrap;max-width:100%;}
-.register-lot-title{display:inline-flex;align-items:center;min-height:38px;padding:0 .65rem;border-radius:9px;background:rgba(124,58,237,.1);color:#6d28d9;font-size:.76rem;font-weight:900;white-space:nowrap;}
-.register-lot-defer{display:inline-flex;align-items:center;gap:.42rem;min-height:38px;padding:0 .68rem;border:1px solid #c4b5fd;border-radius:9px;background:#f5f3ff;color:#6d28d9;font-size:.78rem;font-weight:850;cursor:pointer;user-select:none;transition:.16s ease;white-space:nowrap;}
-.register-lot-defer:hover{border-color:#8b5cf6;background:#ede9fe;}
-.register-lot-defer input{appearance:none;width:16px;height:16px;margin:0;border:2px solid #8b5cf6;border-radius:5px;background:#fff;display:grid;place-content:center;cursor:pointer;}
-.register-lot-defer input::before{content:"";width:7px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) scale(0);margin-top:-2px;transition:transform .12s ease;}
-.register-lot-defer input:checked{background:#7c3aed;border-color:#7c3aed;box-shadow:0 0 0 3px rgba(124,58,237,.14);}
-.register-lot-defer input:checked::before{transform:rotate(-45deg) scale(1);}
-.register-lot-field{display:flex;flex-direction:column;gap:.28rem;color:#475569;font-size:.73rem;font-weight:800;white-space:nowrap;}
-.register-lot-field input[type="date"]{width:150px;height:38px;padding:.35rem .55rem;border:1px solid #c4b5fd;border-radius:8px;background:#fff;color:#1e293b;font:inherit;font-size:.82rem;font-weight:700;box-sizing:border-box;}
-.register-lot-field input[type="date"]:focus{outline:none;border-color:#8b5cf6;box-shadow:0 0 0 3px rgba(124,58,237,.14);}
-.register-lot-field input[type="date"]:disabled{background:#e2e8f0;border-color:#cbd5e1;color:#94a3b8;cursor:not-allowed;}
-.register-lot-field input[type="number"]{width:92px;height:38px;padding:.35rem .55rem;border:1px solid #c4b5fd;border-radius:8px;background:#fff;color:#1e293b;font:inherit;font-size:.82rem;font-weight:700;box-sizing:border-box;}
-.register-lot-rows{flex:1 1 100%;display:grid;gap:.5rem;}
-.register-lot-entry{display:flex;align-items:flex-end;gap:.55rem;flex-wrap:wrap;padding:.55rem .65rem;border:1px dashed #c4b5fd;border-radius:9px;background:rgba(255,255,255,.54);}
-.register-variant-slot{min-width:0;max-width:100%;}
-.register-variant-choice{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .5rem;font-size:.82rem;font-weight:700;}
-.register-variant-choice select{min-height:38px;max-width:100%;padding:.45rem .65rem;border:1px solid #8b5cf6;border-radius:6px;background:#fff;color:#1e293b;font:inherit;}
-html[data-theme="dark"] .register-variant-choice select{background:#18213a;color:#eff6ff;}
-.mat-tbl tr[data-variant-category][hidden]{display:none !important;}
-.lot-row-remove{min-height:32px;border:1px solid #fca5a5;border-radius:7px;background:#fff1f2;color:#be123c;padding:.32rem .58rem;font-size:.75rem;font-weight:800;cursor:pointer;}
-.lot-row-remove:disabled{opacity:.45;cursor:not-allowed;}
-.register-lot-hint{flex:1 1 100%;margin-left:0;padding:.05rem 0 0 .15rem;color:#7c3aed;font-size:.75rem;font-weight:650;line-height:1.45;}
-.raw-card.active::after{content:"◑";float:right;color:#27ae60;font-weight:bold;}
-.raw-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.5rem;margin-top:0.5rem;font-size:0.85rem;}
-.raw-meta .ml{color:#999;font-size:0.75rem;}
-.raw-meta .mv{font-weight:600;}
-.raw-input-row{display:flex;align-items:center;gap:0.5rem;margin-top:0.75rem;padding-top:0.75rem;border-top:1px dashed #ccc;}
-.raw-input-row .note-textarea{min-height:88px;}
-.raw-note-wrap{display:none;flex-direction:column;gap:0.28rem;}
-.raw-note-wrap.open{display:flex;}
-.raw-note-toggle{display:inline-flex;align-items:center;justify-content:center;padding:0.34rem 0.75rem;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#475569;font-size:0.8rem;font-weight:800;cursor:pointer;}
-.raw-note-toggle.active{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;}
-.mat-tbl{width:100%;border-collapse:collapse;font-size:0.9rem;table-layout:fixed;}
-.mat-tbl th{background:#667eea;color:white;padding:0.55rem 0.75rem;text-align:left;}
-.mat-tbl td{padding:0.55rem 0.75rem;border-bottom:1px solid #f0f0f0;}
-.mat-tbl tr:hover td{background:#fafafa;}
-.mat-tbl th,.mat-tbl td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mat-tbl th:first-child,.mat-tbl td:first-child{white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;}
-.ainput{width:90px;padding:0.35rem 0.5rem;border:2px solid #667eea;border-radius:6px;text-align:right;font-size:0.9rem;}
-.lp{color:#e74c3c;font-weight:600;}
-.lm{color:#27ae60;font-weight:600;}
-.ok{color:#27ae60;}
-.warn{color:#e74c3c;}
-.shortage-modal-bg{position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:999;display:flex;align-items:center;justify-content:center;padding:1rem;}
-.shortage-modal{width:min(860px,96vw);background:#fff;border-radius:14px;border:1px solid #e5e7eb;box-shadow:0 18px 38px rgba(0,0,0,0.12);}
-.shortage-head{padding:14px 18px;border-bottom:1px solid #e5e7eb;font-weight:800;color:#b91c1c;}
-.shortage-body{padding:14px 18px;}
-.shortage-desc{margin:0 0 10px 0;font-size:0.9rem;color:#374151;}
-.shortage-table{width:100%;border-collapse:collapse;font-size:0.88rem;}
-.shortage-table th,.shortage-table td{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;}
-.shortage-table th{background:#f8fafc;}
-.shortage-actions{display:flex;justify-content:flex-end;gap:0.5rem;margin-top:12px;}
-.lot-gap-row td{background:#fffef8 !important;padding:.35rem .75rem 1rem;border-bottom:1px dashed #fed7aa;}
-.lot-gap-panel{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:1rem;padding:1rem 1.05rem;border:1px solid #fdba74;border-radius:16px;background:linear-gradient(180deg,#fffef9 0%,#fff7ed 100%);box-shadow:0 10px 24px rgba(194,65,12,.08);}
-.lot-gap-copy{min-width:0;}
-.lot-gap-badge{display:inline-flex;align-items:center;gap:.35rem;padding:.34rem .7rem;border-radius:999px;background:#f97316;color:#fff;font-size:.74rem;font-weight:800;margin-bottom:.45rem;}
-.lot-gap-title{font-size:.98rem;font-weight:900;color:#9a3412;margin-bottom:.2rem;}
-.lot-gap-desc{font-size:.82rem;color:#7c2d12;line-height:1.5;}
-.lot-gap-meta{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.55rem;}
-.lot-gap-meta span{display:inline-flex;align-items:center;padding:.28rem .55rem;border-radius:999px;background:#fff;border:1px solid #fed7aa;color:#9a3412;font-size:.75rem;font-weight:700;}
-.lot-gap-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;align-content:start;}
-.lot-gap-field{min-width:0;}
-.lot-gap-field-head{display:flex;align-items:center;justify-content:space-between;gap:.45rem;margin-bottom:.28rem;}
-.lot-gap-field-head.receiving{padding-top:.55rem;}
-.lot-gap-fields label{display:block;font-size:.74rem;color:#9a3412;font-weight:800;margin-bottom:.28rem;}
-.lot-gap-fields input{width:100%;padding:.62rem .7rem;border:1px solid #fdba74;border-radius:12px;min-height:42px;background:#fff;box-sizing:border-box;font-size:.88rem;}
-.lot-gap-fields input:focus{outline:none;border-color:#f97316;box-shadow:0 0 0 3px rgba(249,115,22,.14);}
-.lot-gap-none{display:inline-flex;align-items:center;justify-content:center;padding:.34rem .65rem;border:1px solid #fdba74;border-radius:999px;background:#fff7ed;color:#c2410c;font-size:.74rem;font-weight:800;cursor:pointer;}
-.lot-gap-none.active{background:#f97316;color:#fff;border-color:#f97316;}
-.lot-gap-hint{grid-column:1 / -1;font-size:.76rem;color:#9a3412;background:rgba(255,255,255,.72);border:1px dashed #fdba74;border-radius:10px;padding:.55rem .7rem;}
-.lot-gap-actions{grid-column:1 / -1;display:flex;justify-content:flex-end;gap:.6rem;margin-top:.1rem;}
-.lot-gap-apply{display:inline-flex;align-items:center;justify-content:center;padding:.62rem .95rem;border:none;border-radius:11px;background:linear-gradient(135deg,#f97316 0%,#ea580c 100%);color:#fff;font-weight:800;font-size:.83rem;cursor:pointer;box-shadow:0 10px 18px rgba(234,88,12,.18);}
-.lot-gap-apply:hover{filter:brightness(.98);}
-.ainfo{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;}
-.ainfo .ainput{flex:0 0 110px;}
-.actual-boxes-input[readonly]{background:#f8fafc;color:#1e293b;font-weight:700;}
-.display-readonly-value{display:inline-flex;align-items:center;min-height:44px;padding:.62rem .78rem;border-radius:12px;background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.18);box-sizing:border-box;font-size:1rem;font-weight:900;color:#e2e8f0;line-height:1.2;}
-.display-readonly-value.compact{min-width:120px;justify-content:flex-start;}
-.display-readonly-value.success{background:linear-gradient(180deg,#f0fdf4 0%,#dcfce7 100%);border-color:#86efac;color:#166534;}
-.display-readonly-hint{margin-top:0.35rem;font-size:.76rem;color:#94a3b8;line-height:1.45;}
-.unit-stock{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;}
-.unit-stock-badge{display:inline-flex;align-items:center;padding:.18rem .48rem;border-radius:999px;background:#f8fafc;border:1px solid #dbe4f0;color:#475569;font-size:.72rem;font-weight:800;line-height:1.2;}
-.unit-stock-badge.low{background:#fff1f2;border-color:#fecdd3;color:#dc2626;}
-.expiry-split-panel{display:flex;flex-direction:column;gap:.8rem;}
-.expiry-split-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;}
-.expiry-split-add{display:inline-flex;align-items:center;justify-content:center;padding:.45rem .8rem;border:1px solid #667eea;border-radius:999px;background:#eef2ff;color:#3b4fd1;font-size:.8rem;font-weight:800;cursor:pointer;}
-.expiry-split-add:disabled{opacity:.45;cursor:not-allowed;}
-.expiry-split-guide{font-size:.76rem;color:#64748b;line-height:1.45;}
-.expiry-split-rows{display:flex;flex-direction:column;gap:.7rem;}
-.expiry-split-row{display:grid;grid-template-columns:minmax(180px,2.1fr) minmax(120px,1fr) minmax(180px,1.3fr) minmax(120px,1fr) 64px;gap:.7rem;align-items:end;padding:.95rem 1rem;border:1px solid #dbe4f0;border-radius:16px;background:linear-gradient(180deg,#f8fbff 0%,#ffffff 100%);}
-.expiry-split-row[hidden]{display:none !important;}
-.expiry-split-field label{display:block;font-size:.72rem;color:#64748b;margin-bottom:.3rem;font-weight:800;}
-.expiry-split-field input{width:100%;padding:.6rem .75rem;border:2px solid #667eea;border-radius:12px;box-sizing:border-box;font-size:.95rem;font-weight:700;}
-.expiry-split-field input[readonly]{background:#f8fafc;}
-.expiry-split-field .val{min-height:44px;display:flex;align-items:center;font-size:1rem;font-weight:800;color:#0f172a;}
-.expiry-split-sample{display:flex;flex-direction:column;gap:.5rem;}
-.expiry-split-sample-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:.58rem .8rem;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#475569;font-size:.84rem;font-weight:800;cursor:pointer;line-height:1.2;transition:all .15s ease;white-space:nowrap;}
-.expiry-split-sample-btn:hover{background:#eef2ff;border-color:#93c5fd;color:#1d4ed8;}
-.expiry-split-sample-btn.active{background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border-color:#60a5fa;color:#1d4ed8;}
-.expiry-split-sample-input{min-height:46px;}
-.expiry-split-toggle-hidden{display:none !important;}
-.expiry-split-sample-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.55rem;align-items:end;}
-.expiry-split-sample-field{display:flex;flex-direction:column;gap:.3rem;}
-.expiry-split-note-row{grid-column:1 / -1;font-size:.72rem;color:#64748b;line-height:1.4;margin-top:.1rem;}
-.export-box-display{width:100%;min-height:44px;display:flex;align-items:center;padding:.6rem .75rem;border:1px solid #16a34a;border-radius:12px;background:linear-gradient(180deg,#f0fdf4 0%,#dcfce7 100%);box-sizing:border-box;font-size:.98rem;font-weight:900;color:#166534;box-shadow:inset 0 0 0 1px rgba(34,197,94,.08);}
-.export-box-display.dimmed{background:#f8fafc;border-color:#dbe4f0;color:#64748b;box-shadow:none;}
-.export-box-summary{display:flex;flex-direction:column;gap:.28rem;}
-.export-box-summary .summary-main{font-size:1.15rem;font-weight:900;color:#166534;line-height:1.15;}
-.export-box-summary .summary-sub{font-size:.78rem;color:#64748b;}
-.expiry-split-readonly-row{grid-template-columns:minmax(180px,2fr) minmax(150px,1.25fr) minmax(110px,.85fr) minmax(120px,1fr) minmax(120px,1fr);}
-.expiry-split-readonly-row.no-sample{grid-template-columns:minmax(180px,2fr) minmax(150px,1.25fr) minmax(110px,.85fr);}
-.expiry-readonly-columns{display:grid;grid-template-columns:minmax(180px,2fr) minmax(150px,1.25fr) minmax(110px,.85fr) minmax(120px,1fr) minmax(120px,1fr);gap:.7rem;padding:0 .95rem .38rem;color:#64748b;font-size:.72rem;font-weight:800;letter-spacing:.02em;}
-.expiry-readonly-columns.no-sample{grid-template-columns:minmax(180px,2fr) minmax(150px,1.25fr) minmax(110px,.85fr);}
-.expiry-split-readonly-row{padding:.72rem .95rem;align-items:center;background:#fbfdff;}
-.expiry-split-readonly-row .expiry-split-field label{display:none;}
-.expiry-split-readonly-row .expiry-split-field .val{min-height:0;font-size:1rem;font-weight:800;color:#1e293b;}
-.expiry-readonly-date{display:flex;align-items:center;gap:.55rem;}
-.expiry-readonly-step{display:inline-flex;align-items:center;justify-content:center;min-width:2rem;padding:.2rem .38rem;border-radius:999px;background:#e8f0ff;color:#3159a8;font-size:.7rem;font-weight:900;}
-.expiry-split-remove{display:inline-flex;align-items:center;justify-content:center;align-self:end;width:56px;height:32px;padding:0;border:1px solid #d7deea;border-radius:8px;background:#f8fafc;color:#64748b;font-size:.7rem;font-weight:700;cursor:pointer;line-height:1;white-space:nowrap;box-shadow:none;transition:all .15s ease;}
-.expiry-split-remove:hover{background:#eef2f7;border-color:#a8b4c7;color:#334155;}
-.expiry-split-summary{font-size:.76rem;color:#64748b;}
-.section-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem;}
-.section-head h3{margin:0 !important;}
-.raw-section-title-row{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;min-width:0;}
-.raw-section-tools{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-left:auto;}
-.raw-summary-bar{background:#f8f9fa;border-radius:16px;padding:.85rem 1rem;margin-bottom:1rem;font-size:0.9rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;}
-.raw-summary-metrics{display:flex;gap:2rem;flex-wrap:wrap;align-items:center;}
-.raw-finished-panel{
-    position:relative;
-    min-width:0;
-    display:inline-flex;
-    align-items:center;
-    justify-content:flex-end;
-    padding:.72rem .95rem;
-    border-radius:20px;
-    border:1px solid rgba(96,165,250,.22);
-    background:
-        radial-gradient(circle at top left, rgba(255,255,255,.96) 0%, rgba(255,255,255,0) 34%),
-        radial-gradient(circle at 88% 20%, rgba(168,85,247,.18) 0%, rgba(168,85,247,0) 28%),
-        linear-gradient(135deg, rgba(238,242,255,.98) 0%, rgba(224,231,255,.98) 52%, rgba(239,246,255,.99) 100%);
-    box-shadow:
-        0 0 0 1px rgba(191,219,254,.34),
-        0 0 18px rgba(96,165,250,.18),
-        0 0 28px rgba(168,85,247,.12),
-        inset 0 1px 0 rgba(255,255,255,.92);
-    overflow:hidden;
-}
-.raw-finished-panel::before{
-    content:"";
-    position:absolute;
-    inset:auto -14px -46px auto;
-    width:116px;
-    height:116px;
-    border-radius:999px;
-    background:radial-gradient(circle, rgba(96,165,250,.18) 0%, rgba(96,165,250,0) 72%);
-    pointer-events:none;
-}
-.raw-finished-metrics{display:flex;gap:.85rem;flex-wrap:nowrap;align-items:center;position:relative;z-index:1;white-space:nowrap;}
-.raw-finished-item{display:inline-flex;align-items:baseline;gap:.35rem;min-width:0;}
-.raw-finished-item + .raw-finished-item::before{content:"/";color:#94a3b8;font-size:.86rem;font-weight:700;margin-right:.1rem;}
-.raw-finished-label{font-size:.76rem;font-weight:800;color:#475569;letter-spacing:.02em;}
-.raw-finished-value{font-size:1.06rem;font-weight:900;color:#0f172a;text-shadow:0 0 14px rgba(96,165,250,.12);}
-.raw-finished-value.input{color:#2563eb;}
-.raw-finished-value.output{color:#7c3aed;}
-.raw-finished-value.yield.good{color:#16a34a;}
-.raw-finished-value.yield.mid{color:#d97706;}
-.raw-finished-value.yield.low{color:#dc2626;}
-.section-journal-btn{display:inline-flex;align-items:center;justify-content:center;padding:.42rem .85rem;border:1px solid #c7d2fe;border-radius:999px;background:#eef2ff;color:#334155;font-size:.8rem;font-weight:800;text-decoration:none;cursor:pointer;line-height:1.2;}
-.section-journal-btn:hover{background:#e0e7ff;border-color:#a5b4fc;color:#1e3a8a;}
-.section-journal-btn:disabled{opacity:.45;cursor:not-allowed;}
-.journal-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.48);display:none;align-items:center;justify-content:center;z-index:1200;padding:1rem;}
-.journal-modal-bg.open{display:flex;}
-.journal-modal{width:min(520px,96vw);background:#fff;border-radius:18px;border:1px solid #e2e8f0;box-shadow:0 24px 52px rgba(15,23,42,.18);overflow:hidden;}
-.journal-modal-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:1rem 1.1rem;border-bottom:1px solid #e5e7eb;}
-.journal-modal-title{font-size:1rem;font-weight:900;color:#0f172a;}
-.journal-modal-close{width:34px;height:34px;border:none;border-radius:999px;background:#f1f5f9;color:#475569;font-size:1rem;font-weight:900;cursor:pointer;}
-.journal-modal-body{padding:1rem 1.1rem 1.1rem;display:flex;flex-direction:column;gap:.65rem;}
-.journal-modal-desc{font-size:.84rem;color:#64748b;line-height:1.45;}
-.journal-option-btn{display:flex;align-items:center;justify-content:space-between;gap:.8rem;width:100%;padding:.8rem .95rem;border:1px solid #dbe4f0;border-radius:14px;background:#fff;color:#0f172a;font-size:.88rem;font-weight:800;cursor:pointer;text-align:left;}
-.journal-option-btn:hover{border-color:#93c5fd;background:#f8fbff;}
-.journal-option-meta{display:block;font-size:.76rem;font-weight:600;color:#64748b;margin-top:.14rem;}
-.raw-change-btn{display:inline-flex;align-items:center;justify-content:center;gap:.34rem;padding:.5rem 1rem;border:1px solid #f97316;border-radius:999px;background:linear-gradient(135deg,#fff7ed 0%,#ffffff 100%);color:#9a3412;font-size:.82rem;font-weight:900;cursor:pointer;line-height:1.2;box-shadow:0 8px 18px rgba(249,115,22,.12);transition:all .16s ease;}
-.raw-change-btn::before{content:"↔";display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;background:#ffedd5;color:#c2410c;font-size:.82rem;font-weight:900;}
-.raw-change-btn:hover{transform:translateY(-1px);background:#fff7ed;border-color:#ea580c;color:#7c2d12;box-shadow:0 12px 22px rgba(249,115,22,.18);}
-.raw-change-btn:disabled{opacity:.45;cursor:not-allowed;background:#f8fafc;color:#64748b;border-color:#cbd5e1;}
-.raw-change-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;align-items:center;justify-content:center;z-index:1250;padding:1rem;}
-.raw-change-modal-bg.open{display:flex;}
-.raw-change-modal{width:min(860px,96vw);max-height:90vh;display:flex;flex-direction:column;background:#fff;border:1px solid #dbe4f0;border-radius:18px;box-shadow:0 26px 60px rgba(15,23,42,.22);overflow:hidden;}
-.raw-change-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:1rem 1.15rem;border-bottom:1px solid #e5e7eb;background:linear-gradient(180deg,#f8fbff 0%,#fff 100%);}
-.raw-change-title{font-size:1.05rem;font-weight:900;color:#0f172a;}
-.raw-change-sub{margin-top:.22rem;font-size:.8rem;color:#64748b;line-height:1.45;}
-.raw-change-close{width:36px;height:36px;border:none;border-radius:999px;background:#eef2f7;color:#475569;font-size:1rem;font-weight:900;cursor:pointer;}
-.raw-change-body{padding:1rem 1.15rem;overflow:auto;}
-.raw-change-targets{display:flex;flex-wrap:wrap;gap:.45rem;margin-bottom:.85rem;padding:.7rem;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc;}
-.raw-change-target-label{width:100%;font-size:.74rem;font-weight:900;color:#64748b;}
-.raw-change-target{display:inline-flex;align-items:center;gap:.38rem;max-width:100%;padding:.42rem .7rem;border:1px solid #dbe4f0;border-radius:999px;background:#fff;color:#334155;font-size:.8rem;font-weight:800;cursor:pointer;line-height:1.25;}
-.raw-change-target.active{background:#0f172a;border-color:#0f172a;color:#fff;box-shadow:0 8px 16px rgba(15,23,42,.14);}
-.raw-change-target small{font-size:.72rem;font-weight:700;opacity:.8;}
-.raw-change-guide{display:flex;align-items:center;gap:.45rem;margin-bottom:.85rem;padding:.65rem .8rem;border-radius:12px;background:#fff7ed;color:#9a3412;font-size:.8rem;font-weight:800;line-height:1.45;}
-.raw-change-tabs{display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:.85rem;}
-.raw-change-tab{border:1px solid #dbe4f0;border-radius:999px;background:#fff;color:#334155;padding:.42rem .75rem;font-size:.8rem;font-weight:800;cursor:pointer;}
-.raw-change-tab.active{background:#1e293b;border-color:#1e293b;color:#fff;}
-.raw-change-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.7rem;}
-.raw-change-option{display:flex;flex-direction:column;gap:.48rem;padding:.85rem;border:1px solid #dbe4f0;border-radius:14px;background:#fff;text-align:left;cursor:pointer;transition:all .16s ease;}
-.raw-change-option:hover{border-color:#93c5fd;background:#f8fbff;}
-.raw-change-option.active{border-color:#22c55e;background:#f0fdf4;box-shadow:0 0 0 3px rgba(34,197,94,.12);}
-.raw-change-option-name{font-size:.92rem;font-weight:900;color:#0f172a;line-height:1.35;}
-.raw-change-option-meta{display:grid;grid-template-columns:1fr 1fr;gap:.35rem;font-size:.76rem;color:#64748b;}
-.raw-change-option-meta span{display:flex;flex-direction:column;gap:.14rem;}
-.raw-change-option-meta strong{display:block;color:#334155;font-size:.82rem;}
-.raw-change-stock{display:inline-flex;align-self:flex-start;align-items:center;padding:.22rem .55rem;border-radius:999px;background:#e8f5e9;color:#16a34a;font-size:.76rem;font-weight:900;}
-.raw-change-pick{display:inline-flex;align-items:center;justify-content:center;margin-top:.1rem;padding:.4rem .65rem;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-size:.78rem;font-weight:900;}
-.raw-change-option.active .raw-change-pick{background:#16a34a;color:#fff;}
-.raw-change-empty{padding:1.2rem;border:1px dashed #cbd5e1;border-radius:14px;background:#f8fafc;color:#64748b;font-size:.88rem;text-align:center;}
-.raw-change-actions{display:flex;justify-content:flex-end;gap:.55rem;padding:1rem 1.15rem;border-top:1px solid #e5e7eb;background:#f8fafc;}
-.raw-change-cancel,.raw-change-apply{display:inline-flex;align-items:center;justify-content:center;padding:.62rem 1rem;border-radius:10px;font-size:.86rem;font-weight:900;cursor:pointer;}
-.raw-change-cancel{border:1px solid #cbd5e1;background:#fff;color:#475569;}
-.raw-change-apply{border:none;background:#2563eb;color:#fff;}
-.raw-change-apply:disabled{opacity:.45;cursor:not-allowed;}
-.plan-edit-modal{position:fixed;inset:0;background:rgba(15,23,42,.58);z-index:1300;display:none;align-items:center;justify-content:center;padding:1rem;}
-.plan-edit-modal.open{display:flex;}
-.plan-edit-sheet{width:min(620px,96vw);background:#fff;border-radius:18px;border:1px solid #dbe4f0;box-shadow:0 28px 64px rgba(15,23,42,.24);overflow:hidden;}
-.plan-edit-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:1rem 1.2rem;border-bottom:1px solid #e5e7eb;background:linear-gradient(180deg,#f8fbff 0%,#ffffff 100%);}
-.plan-edit-title{font-size:1.05rem;font-weight:900;color:#0f172a;}
-.plan-edit-close{width:36px;height:36px;border:none;border-radius:999px;background:#eef2f7;color:#475569;font-size:1rem;font-weight:900;cursor:pointer;}
-.plan-edit-body{padding:1.1rem 1.2rem 1.2rem;display:flex;flex-direction:column;gap:1rem;}
-.plan-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:.9rem;}
-.plan-edit-field label{display:block;font-size:.78rem;font-weight:800;color:#475569;margin-bottom:.35rem;}
-.plan-edit-field input,.plan-edit-field textarea{width:100%;box-sizing:border-box;padding:.68rem .78rem;border:1px solid #cbd5e1;border-radius:12px;font-size:.92rem;font-family:inherit;background:#fff;}
-.plan-edit-field input:focus,.plan-edit-field textarea:focus{outline:none;border-color:#667eea;box-shadow:0 0 0 3px rgba(102,126,234,.14);}
-.plan-edit-field textarea{min-height:96px;resize:vertical;}
-.plan-edit-field.full{grid-column:1 / -1;}
-.plan-line-wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem;}
-.plan-line-chip{display:flex;align-items:center;gap:.45rem;padding:.58rem .65rem;border:1px solid #dbe4f0;border-radius:12px;background:#f8fafc;font-size:.84rem;font-weight:700;color:#334155;}
-.plan-line-chip input{width:16px;height:16px;accent-color:#2563eb;}
-.plan-edit-actions{display:flex;justify-content:flex-end;gap:.55rem;padding-top:.25rem;}
-html[data-theme="dark"] .register-material-info-row td{background:linear-gradient(90deg,rgba(91,33,182,.18),rgba(30,41,59,.22)) !important;border-bottom-color:#263244 !important;}
-html[data-theme="dark"] .register-lot-title{background:rgba(124,58,237,.18);color:#ddd6fe;}
-html[data-theme="dark"] .register-lot-defer{background:#18213a;border-color:#4c3b82;color:#ddd6fe;}
-html[data-theme="dark"] .register-lot-defer:hover{background:#24204a;border-color:#8b5cf6;}
-html[data-theme="dark"] .register-lot-defer input{background:#0f1726;border-color:#a78bfa;}
-html[data-theme="dark"] .register-lot-defer input:checked{background:#7c3aed;border-color:#a78bfa;}
-html[data-theme="dark"] .register-lot-field{color:#aebfd3;}
-html[data-theme="dark"] .register-lot-field input[type="date"]{background:#0d1626;border-color:#4b3b74;color:#eff6ff;color-scheme:dark;}
-html[data-theme="dark"] .register-lot-field input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(1) brightness(1.45);opacity:.9;cursor:pointer;}
-html[data-theme="dark"] .register-lot-field input[type="date"]:focus{border-color:#a78bfa;box-shadow:0 0 0 3px rgba(167,139,250,.18);}
-html[data-theme="dark"] .register-lot-field input[type="date"]:disabled{background:#162033;border-color:#2e3c52;color:#718096;}
-html[data-theme="dark"] .register-lot-field input[type="number"]{background:#0d1626;border-color:#4b3b74;color:#eff6ff;}
-html[data-theme="dark"] .register-lot-entry{background:rgba(15,23,42,.5);border-color:#4b3b74;}
-html[data-theme="dark"] .register-lot-hint{color:#c4b5fd;}
-html[data-theme="dark"] .material-management-mode-card{background:linear-gradient(90deg,rgba(30,41,59,.96),rgba(15,23,42,.96)) !important;border-color:#334155 !important;}
-html[data-theme="dark"] .material-management-mode-card [style*="color:#334155"],
-html[data-theme="dark"] .material-management-mode-card [style*="color:#9a3412"]{color:#e2e8f0 !important;}
-html[data-theme="dark"] .material-management-mode-card [style*="color:#64748b"]{color:#94a3b8 !important;}
-html[data-theme="dark"] .sec{background:linear-gradient(180deg,#121a2a,#101827);border-color:#263244;box-shadow:0 10px 24px rgba(2,6,23,.2);}
-html[data-theme="dark"] .sec h3{color:#eff6ff;border-bottom-color:#3b82f6;}
-html[data-theme="dark"] .info-item .lbl,
-html[data-theme="dark"] .raw-meta .ml,
-html[data-theme="dark"] .expiry-split-guide,
-html[data-theme="dark"] .expiry-split-field label,
-html[data-theme="dark"] .plan-edit-field label{color:#8ea3bd;}
-html[data-theme="dark"] .info-item .val,
-html[data-theme="dark"] .raw-meta .mv,
-html[data-theme="dark"] .plan-edit-title{color:#eff6ff;}
-html[data-theme="dark"] .production-info-hero{border-color:#284362;background:linear-gradient(135deg,#122037 0%,#101d31 100%);}
-html[data-theme="dark"] .production-info-id{color:#8ea3bd;}
-html[data-theme="dark"] .production-info-id strong{color:#dbeafe;}
-html[data-theme="dark"] .production-info-product .lbl,html[data-theme="dark"] .production-info-date .lbl{color:#9fb5d1;}
-html[data-theme="dark"] .production-info-product .val{color:#f1f5f9;}
-html[data-theme="dark"] .production-product-code{border-color:#38516f;background:#16263d;color:#bfdbfe;}
-html[data-theme="dark"] .production-info-date .val{color:#93c5fd;}
-html[data-theme="dark"] .production-core-metrics .info-item:not(.production-qty-card){border-color:#263d59;background:#111d30;}
-html[data-theme="dark"] .production-core-metrics .info-item:not(.production-qty-card) .val{color:#dbeafe;}
-html[data-theme="dark"] .production-core-metrics .production-qty-card.actual-emphasis,
-html[data-theme="dark"] .production-core-metrics .production-qty-card.actual-box-emphasis{box-shadow:0 4px 16px rgba(2,6,23,.24),inset 0 1px 0 rgba(255,255,255,.06);}
-html[data-theme="dark"] .production-qty-badge{background:linear-gradient(180deg,rgba(14,116,144,.34) 0%,rgba(12,74,110,.44) 100%);color:#cffafe;border:1px solid rgba(103,232,249,.34);box-shadow:0 0 16px rgba(34,211,238,.14), inset 0 1px 0 rgba(255,255,255,.05);}
-html[data-theme="dark"] .production-qty-badge.actual-box-badge{background:linear-gradient(180deg,rgba(154,52,18,.34) 0%,rgba(124,45,18,.42) 100%);color:#ffedd5;border-color:rgba(251,146,60,.32);box-shadow:0 0 16px rgba(249,115,22,.14), inset 0 1px 0 rgba(255,255,255,.04);}
-html[data-theme="dark"] .production-qty-card.actual-emphasis{
-    border-color:rgba(103,232,249,.42);
-    background:
-        radial-gradient(circle at top left, rgba(255,255,255,.08) 0%, rgba(255,255,255,0) 28%),
-        radial-gradient(circle at 88% 18%, rgba(34,211,238,.18) 0%, rgba(34,211,238,0) 24%),
-        linear-gradient(135deg, rgba(10,24,39,.98) 0%, rgba(8,47,73,.95) 48%, rgba(8,51,68,.95) 100%);
-    box-shadow:
-        0 0 0 1px rgba(125,211,252,.16),
-        0 0 18px rgba(34,211,238,.16),
-        0 0 34px rgba(14,165,233,.12),
-        inset 0 1px 0 rgba(255,255,255,.08);
-}
-html[data-theme="dark"] .production-qty-card.actual-box-emphasis{
-    border-color:rgba(251,146,60,.34);
-    background:
-        radial-gradient(circle at top left, rgba(255,255,255,.06) 0%, rgba(255,255,255,0) 28%),
-        radial-gradient(circle at 86% 18%, rgba(251,146,60,.18) 0%, rgba(251,146,60,0) 22%),
-        linear-gradient(135deg, rgba(41,23,10,.98) 0%, rgba(67,30,12,.95) 48%, rgba(60,31,15,.95) 100%);
-    box-shadow:
-        0 0 0 1px rgba(251,146,60,.14),
-        0 0 18px rgba(249,115,22,.14),
-        0 0 32px rgba(251,146,60,.1),
-        inset 0 1px 0 rgba(255,255,255,.06);
-}
-html[data-theme="dark"] .production-qty-card.actual-box-emphasis::before{background:radial-gradient(circle, rgba(251,146,60,.24) 0%, rgba(251,146,60,0) 72%);}
-html[data-theme="dark"] .production-qty-card.actual-box-emphasis::after{border-color:rgba(255,255,255,.08);}
-html[data-theme="dark"] .production-qty-card.actual-box-emphasis .lbl{color:#fdba74;}
-html[data-theme="dark"] .production-qty-card.actual-box-emphasis .val{color:#fff7ed;}
-html[data-theme="dark"] .production-qty-card.actual-emphasis::before{background:radial-gradient(circle, rgba(34,211,238,.26) 0%, rgba(34,211,238,0) 72%);}
-html[data-theme="dark"] .production-qty-card.actual-emphasis::after{border-color:rgba(255,255,255,.08);}
-html[data-theme="dark"] .production-qty-card.actual-emphasis .lbl{color:#a5f3fc;}
-html[data-theme="dark"] .production-qty-card.actual-emphasis .val{color:#ecfeff;}
-html[data-theme="dark"] .production-qty-note{color:#99f6e4;}
-html[data-theme="dark"] .note-textarea,
-html[data-theme="dark"] .note-suggestion-select,
-html[data-theme="dark"] .ainput,
-html[data-theme="dark"] .expiry-split-field input,
-html[data-theme="dark"] .plan-edit-field input,
-html[data-theme="dark"] .plan-edit-field textarea{background:#0f1726;border-color:#314155;color:#eff6ff;}
-html[data-theme="dark"] .sec .info-item input[style*="border:2px solid #667eea"]{
-    background:#0f1726 !important;
-    color:#eff6ff !important;
-    border-color:#314155 !important;
-}
-html[data-theme="dark"] .note-textarea[readonly],
-html[data-theme="dark"] .actual-boxes-input[readonly],
-html[data-theme="dark"] .expiry-split-field input[readonly]{background:#162133;color:#c7d3e3;}
-html[data-theme="dark"] .ainput,
-html[data-theme="dark"] .note-textarea:not([readonly]),
-html[data-theme="dark"] .info-item input:not([type="hidden"]):not([readonly]),
-html[data-theme="dark"] .info-item select:not([disabled]),
-html[data-theme="dark"] .raw-input-row input:not([type="hidden"]):not([readonly]),
-html[data-theme="dark"] .raw-input-row textarea:not([readonly]),
-html[data-theme="dark"] .expiry-split-field input:not([readonly]),
-html[data-theme="dark"] .expiry-split-sample-field input:not([readonly]){
-    border-color:#3b4a61 !important;
-    box-shadow:none;
-}
-html[data-theme="dark"] .ainput:focus,
-html[data-theme="dark"] .note-textarea:not([readonly]):focus,
-html[data-theme="dark"] .info-item input:not([type="hidden"]):not([readonly]):focus,
-html[data-theme="dark"] .info-item select:not([disabled]):focus,
-html[data-theme="dark"] .raw-input-row input:not([type="hidden"]):not([readonly]):focus,
-html[data-theme="dark"] .raw-input-row textarea:not([readonly]):focus,
-html[data-theme="dark"] .expiry-split-field input:not([readonly]):focus,
-html[data-theme="dark"] .expiry-split-sample-field input:not([readonly]):focus{
-    border-color:#60a5fa !important;
-    box-shadow:0 0 0 3px rgba(96,165,250,.16);
-}
-html[data-theme="dark"] .production-save-bar{border-color:#263244;background:rgba(15,23,38,.96);box-shadow:0 -8px 24px rgba(2,6,23,.35);}
-html[data-theme="dark"] .production-save-copy{color:#aabbd0;}
-html[data-theme="dark"] .production-save-copy strong{color:#dbeafe;}
-html[data-theme="dark"] .production-save-actions{border-color:#2f4663;background:#111c2d;box-shadow:inset 0 1px 0 rgba(255,255,255,.04);}
-html[data-theme="dark"] .production-save-actions .save-cancel{border-color:#3b4f69!important;background:#19283b!important;color:#c7d7ea!important;}
-html[data-theme="dark"] .production-save-actions .save-cancel:hover{border-color:#5c7799!important;background:#20344d!important;color:#f1f5f9!important;}
-html[data-theme="dark"] .production-save-actions .save-temp{border-color:#365b8d!important;background:#162b47!important;color:#bfdbfe!important;}
-html[data-theme="dark"] .production-save-actions .save-temp:hover{border-color:#60a5fa!important;background:#1b3d66!important;color:#eff6ff!important;}
-html[data-theme="dark"] .production-save-actions .save-complete{border-color:#3b82f6!important;background:linear-gradient(135deg,#2563eb,#1d4ed8)!important;color:#fff!important;}
-html[data-theme="dark"] .production-input-status{border-color:rgba(251,191,36,.4);background:rgba(120,53,15,.25);color:#fde68a;}
-html[data-theme="dark"] .production-input-status.complete{border-color:rgba(74,222,128,.35);background:rgba(20,83,45,.32);color:#bbf7d0;}
-.production-complete-banner{margin-bottom:1.5rem;padding:.75rem 1rem;border:2px solid #27ae60;border-radius:8px;background:#e8f5e9;color:#27ae60;text-align:center;font-weight:600;}
-html[data-theme="dark"] .production-complete-banner{border-color:#2d6b59;background:linear-gradient(135deg,#132b2a 0%,#111f2b 100%);color:#a8d8c1;box-shadow:inset 0 1px 0 rgba(180,236,209,.05);}
-html[data-theme="dark"] .needs-input{border-color:#d99d35 !important;background:#211d14 !important;box-shadow:0 0 0 3px rgba(245,158,11,.12) !important;}
-html[data-theme="dark"] .personnel-input-highlight{
-    border-color:#3b4a61 !important;
-    background:#111b2d !important;
-    color:#f8fafc !important;
-    box-shadow:none !important;
-}
-html[data-theme="dark"] .personnel-input-highlight:focus{
-    border-color:#60a5fa !important;
-    background:#111b2d !important;
-    color:#f8fafc !important;
-    box-shadow:0 0 0 3px rgba(96,165,250,.16) !important;
-}
-html[data-theme="dark"] .personnel-input-muted{
-    border-color:rgba(71,85,105,.9) !important;
-    background:#0f172a !important;
-    color:#94a3b8 !important;
-    box-shadow:none !important;
-}
-html[data-theme="dark"] .personnel-input-muted:focus{
-    border-color:rgba(71,85,105,.9) !important;
-    background:#0f172a !important;
-    color:#94a3b8 !important;
-    box-shadow:none !important;
-}
-html[data-theme="dark"] .personnel-management .personnel-grid{border-color:#263d59;background:#0f1726;}
-html[data-theme="dark"] .personnel-management .personnel-grid .info-item .lbl{color:#aabbd0;}
-html[data-theme="dark"] .personnel-management .personnel-grid input.personnel-input-highlight,
-html[data-theme="dark"] .personnel-management .personnel-grid textarea.personnel-input-highlight{border-color:#3b4a61 !important;background:#111b2d !important;color:#f8fafc !important;}
-html[data-theme="dark"] .personnel-management .personnel-grid input.personnel-input-highlight::placeholder,
-html[data-theme="dark"] .personnel-management .personnel-grid textarea.personnel-input-highlight::placeholder{color:#70839e !important;}
-html[data-theme="dark"] .personnel-management .personnel-grid input.needs-input,
-html[data-theme="dark"] .personnel-management .personnel-grid textarea.needs-input{
-    border-color:#d99d35 !important;
-    background:#211d14 !important;
-    color:#fef3c7 !important;
-    box-shadow:0 0 0 3px rgba(245,158,11,.12) !important;
-}
-html[data-theme="dark"] .personnel-management .personnel-grid input.needs-input::placeholder,
-html[data-theme="dark"] .personnel-management .personnel-grid textarea.needs-input::placeholder{color:#c6a66a !important;}
-/* Use one required-input palette for expiry-box and personnel fields. */
-html[data-theme="dark"] .expiry-split-field input.needs-input,
-html[data-theme="dark"] .personnel-management .personnel-grid input.needs-input,
-html[data-theme="dark"] .personnel-management .personnel-grid textarea.needs-input{
-    border-color:#d99d35 !important;
-    background:#211d14 !important;
-    color:#fef3c7 !important;
-    box-shadow:0 0 0 3px rgba(245,158,11,.12) !important;
-}
-html[data-theme="dark"] .expiry-split-field input.needs-input::placeholder,
-html[data-theme="dark"] .personnel-management .personnel-grid input.needs-input::placeholder,
-html[data-theme="dark"] .personnel-management .personnel-grid textarea.needs-input::placeholder{color:#c6a66a !important;}
-html[data-theme="dark"] .personnel-management .note-suggestion-select{border-color:#3b4a61;background:#111b2d;color:#dbeafe;}
-html[data-theme="dark"] .personnel-management .note-suggestion-remove{background:#263244;color:#fda4af;}
-html[data-theme="dark"] .personnel-disabled-note{
-    border-color:rgba(71,85,105,.5);
-    background:rgba(15,23,42,.78);
-    color:#94a3b8;
-}
-html[data-theme="dark"] .display-readonly-value{background:rgba(22,33,51,.88);border-color:rgba(148,163,184,.2);color:#f8fafc;}
-html[data-theme="dark"] .display-readonly-value.success{background:linear-gradient(180deg,rgba(20,83,45,.92) 0%,rgba(22,101,52,.9) 100%);border-color:rgba(74,222,128,.3);color:#dcfce7;}
-html[data-theme="dark"] .display-readonly-hint{color:#94a3b8;}
-html[data-theme="dark"] .expiry-split-row{background:linear-gradient(180deg,#121a2a,#101827);border-color:#263244;}
-html[data-theme="dark"] .expiry-split-field .val{color:#eff6ff;}
-html[data-theme="dark"] .expiry-readonly-columns{color:#8ea3bd;}
-html[data-theme="dark"] .expiry-split-readonly-row{background:#111c2e;border-color:#263d59;}
-html[data-theme="dark"] .expiry-split-readonly-row .expiry-split-field .val{color:#e2e8f0;}
-html[data-theme="dark"] .expiry-readonly-step{background:#20395c;color:#bfdbfe;}
-html[data-theme="dark"] .expiry-split-sample-btn{background:#1a2436;border-color:#334155;color:#dbe7f5;}
-html[data-theme="dark"] .expiry-split-sample-btn:hover{background:#1f2d45;border-color:#60a5fa;color:#eff6ff;}
-html[data-theme="dark"] .expiry-split-sample-btn.active{background:linear-gradient(135deg,#1d4ed8,#2563eb);border-color:#2563eb;color:#fff;}
-html[data-theme="dark"] .expiry-split-note-row{color:#8ea3bd;}
-html[data-theme="dark"] .export-box-display{background:linear-gradient(180deg,#123322 0%,#14532d 100%);border-color:#22c55e;color:#ecfdf5;box-shadow:inset 0 0 0 1px rgba(134,239,172,.18);}
-html[data-theme="dark"] .export-box-display.dimmed{background:#162133;border-color:#263244;color:#8ea3bd;box-shadow:none;}
-html[data-theme="dark"] .export-box-summary .summary-main{color:#ecfdf5;}
-html[data-theme="dark"] .export-box-summary .summary-sub{color:#8ea3bd;}
-html[data-theme="dark"] .raw-card,
-html[data-theme="dark"] .shortage-modal,
-html[data-theme="dark"] .journal-modal,
-html[data-theme="dark"] .raw-change-modal,
-html[data-theme="dark"] .plan-edit-sheet{background:linear-gradient(180deg,#121a2a,#101827);border-color:#263244;box-shadow:0 24px 56px rgba(2,6,23,.42);}
-html[data-theme="dark"] .raw-card:hover{background:#162133;border-color:#3b82f6;}
-html[data-theme="dark"] .raw-card.active{background:rgba(34,197,94,.12);border-color:rgba(74,222,128,.35);}
-html[data-theme="dark"] .mat-tbl th{background:#1a2436;color:#c7d3e3;}
-html[data-theme="dark"] .mat-tbl td{border-bottom-color:#223046;color:#dbe7f5;}
-html[data-theme="dark"] .mat-tbl tr:hover td{background:#162133;}
-html[data-theme="dark"] .shortage-head,
-html[data-theme="dark"] .journal-modal-head,
-html[data-theme="dark"] .raw-change-head,
-html[data-theme="dark"] .plan-edit-head{background:#162133;border-bottom-color:#263244;}
-html[data-theme="dark"] .shortage-body,
-html[data-theme="dark"] .journal-modal-body,
-html[data-theme="dark"] .raw-change-body,
-html[data-theme="dark"] .plan-edit-body{background:#121a2a;color:#dbe7f5;}
-html[data-theme="dark"] .journal-modal-title,
-html[data-theme="dark"] .raw-change-title{color:#eff6ff;}
-html[data-theme="dark"] .journal-modal-close,
-html[data-theme="dark"] .raw-change-close,
-html[data-theme="dark"] .plan-edit-close{background:#223046;color:#dbe7f5;}
-html[data-theme="dark"] .journal-modal-desc,
-html[data-theme="dark"] .raw-change-sub,
-html[data-theme="dark"] .raw-change-target-label,
-html[data-theme="dark"] .raw-change-option-meta{color:#8ea3bd;}
-html[data-theme="dark"] .raw-summary-bar{background:#162133;border:1px solid #263244;}
-html[data-theme="dark"] .raw-finished-panel{
-    border-color:rgba(125,211,252,.2);
-    background:
-        radial-gradient(circle at top left, rgba(255,255,255,.06) 0%, rgba(255,255,255,0) 30%),
-        radial-gradient(circle at 88% 20%, rgba(168,85,247,.16) 0%, rgba(168,85,247,0) 24%),
-        linear-gradient(135deg, rgba(16,24,39,.98) 0%, rgba(30,41,59,.96) 56%, rgba(17,24,39,.98) 100%);
-    box-shadow:
-        0 0 0 1px rgba(96,165,250,.12),
-        0 0 18px rgba(96,165,250,.12),
-        0 0 28px rgba(168,85,247,.08),
-        inset 0 1px 0 rgba(255,255,255,.06);
-}
-html[data-theme="dark"] .raw-finished-label{color:#94a3b8;}
-html[data-theme="dark"] .raw-finished-value{color:#f8fafc;}
-html[data-theme="dark"] .raw-finished-value.input{color:#93c5fd;}
-html[data-theme="dark"] .raw-finished-value.output{color:#c4b5fd;}
-html[data-theme="dark"] .raw-finished-value.yield.good{color:#86efac;}
-html[data-theme="dark"] .raw-finished-value.yield.mid{color:#fcd34d;}
-html[data-theme="dark"] .raw-finished-value.yield.low{color:#fca5a5;}
-html[data-theme="dark"] .raw-change-option-name{color:#f8fbff;}
-html[data-theme="dark"] .raw-change-option-meta strong{color:#e5eefc;}
-html[data-theme="dark"] .journal-option-btn,
-html[data-theme="dark"] .raw-change-target,
-html[data-theme="dark"] .raw-change-tab,
-html[data-theme="dark"] .raw-change-option,
-html[data-theme="dark"] .plan-line-chip{background:#152033;border-color:#2b3648;color:#dbe7f5;}
-html[data-theme="dark"] .raw-change-option:hover{background:#1a2436;border-color:#60a5fa;}
-html[data-theme="dark"] .raw-change-option.active,
-html[data-theme="dark"] .raw-change-target.active,
-html[data-theme="dark"] .raw-change-tab.active{background:linear-gradient(135deg,#1d4ed8,#2563eb);border-color:#2563eb;color:#fff;box-shadow:none;}
-html[data-theme="dark"] .raw-change-option.active .raw-change-option-name,
-html[data-theme="dark"] .raw-change-option.active .raw-change-option-meta,
-html[data-theme="dark"] .raw-change-option.active .raw-change-option-meta strong{color:#ffffff;}
-html[data-theme="dark"] .raw-change-targets,
-html[data-theme="dark"] .raw-change-empty,
-html[data-theme="dark"] .raw-change-actions{background:#162133;border-color:#263244;color:#c7d3e3;}
-html[data-theme="dark"] .lot-gap-row td{background:#101827 !important;border-bottom-color:rgba(251,146,60,.2);}
-html[data-theme="dark"] .lot-gap-panel{
-    background:linear-gradient(180deg,rgba(38,24,15,.95) 0%,rgba(24,18,14,.96) 100%);
-    border-color:rgba(251,146,60,.28);
-    box-shadow:0 18px 36px rgba(2,6,23,.32);
-}
-html[data-theme="dark"] .lot-gap-title{color:#ffedd5;}
-html[data-theme="dark"] .lot-gap-desc,
-html[data-theme="dark"] .lot-gap-fields label{color:#fdba74;}
-html[data-theme="dark"] .lot-gap-meta span{
-    background:#1a2436;
-    border-color:rgba(251,146,60,.24);
-    color:#fed7aa;
-}
-html[data-theme="dark"] .lot-gap-fields input{
-    background:#0f1726;
-    border-color:rgba(251,146,60,.34);
-    color:#fff7ed;
-}
-html[data-theme="dark"] .lot-gap-fields input::placeholder{color:#f59e0b;}
-html[data-theme="dark"] .lot-gap-fields input:focus{
-    border-color:#fb923c;
-    box-shadow:0 0 0 3px rgba(249,115,22,.18);
-}
-html[data-theme="dark"] .lot-gap-none{
-    background:#221712;
-    border-color:rgba(251,146,60,.34);
-    color:#fdba74;
-}
-html[data-theme="dark"] .lot-gap-none.active{
-    background:linear-gradient(135deg,#f97316 0%,#ea580c 100%);
-    border-color:#f97316;
-    color:#fff7ed;
-}
-html[data-theme="dark"] .lot-gap-hint{
-    background:rgba(249,115,22,.12);
-    border-color:rgba(251,146,60,.28);
-    color:#fdba74;
-}
-html[data-theme="dark"] .lot-gap-apply{
-    background:linear-gradient(135deg,#f97316 0%,#ea580c 100%);
-    color:#fff7ed;
-    box-shadow:0 12px 22px rgba(234,88,12,.22);
-}
-html[data-theme="dark"] .raw-change-stock,
-html[data-theme="dark"] .unit-stock-badge{background:#162133;border-color:#263244;color:#dbe7f5;}
-html[data-theme="dark"] .raw-change-pick{background:#223046;color:#bfdbfe;}
-html[data-theme="dark"] .unit-stock-badge.low{background:rgba(239,68,68,.16);border-color:rgba(248,113,113,.28);color:#fda4af;}
-html[data-theme="dark"] .plan-line-chip input{accent-color:#3b82f6;}
-html[data-theme="dark"] .shortage-table th{background:#1a2436;color:#c7d3e3;border-bottom-color:#263244;}
-html[data-theme="dark"] .shortage-table td{background:#121a2a;color:#dbe7f5;border-bottom-color:#223046;}
-html[data-theme="dark"] .shortage-desc,
-html[data-theme="dark"] .journal-option-meta{color:#8ea3bd;}
-html[data-theme="dark"] [style*="background:#fff3e0"]{background:rgba(249,115,22,.12) !important;color:#fdba74 !important;border-color:rgba(251,146,60,.24) !important;}
-html[data-theme="dark"] [style*="background:#f8f9fa"]{background:#162133 !important;color:#8ea3bd !important;border-color:#263244 !important;}
-html[data-theme="dark"] [style*="background:#fff"][style*="border-radius:12px"],
-html[data-theme="dark"] [style*="background:#fff"][style*="border-radius:8px"]{background:#162133 !important;color:#dbe7f5 !important;border-color:#263244 !important;}
-html[data-theme="dark"] .section-journal-btn{background:#152033;border-color:#334155;color:#dbe7f5;}
-html[data-theme="dark"] .section-journal-btn:hover{background:#1b2940;border-color:#60a5fa;color:#eff6ff;}
-html[data-theme="dark"] .product-spec-btn.view{
-    background:linear-gradient(135deg,#3b82f6 0%,#2563eb 100%);
-    border-color:#3b82f6;
-    color:#eff6ff;
-    box-shadow:0 12px 26px rgba(37,99,235,.28), inset 0 0 0 1px rgba(255,255,255,.12);
-}
-html[data-theme="dark"] .product-spec-btn.view::after{border-color:rgba(96,165,250,.32);}
-html[data-theme="dark"] .product-spec-btn.view:hover{
-    background:linear-gradient(135deg,#2563eb 0%,#1d4ed8 100%);
-    border-color:#60a5fa;
-    color:#ffffff;
-    box-shadow:0 16px 30px rgba(37,99,235,.34), inset 0 0 0 1px rgba(255,255,255,.14);
-}
-html[data-theme="dark"] .product-spec-btn.register{background:#0f2e22;border-color:#166534;color:#bbf7d0;}
-html[data-theme="dark"] .product-spec-btn.register:hover{background:#14532d;border-color:#22c55e;color:#dcfce7;}
-html[data-theme="dark"] .raw-input-row{border-top-color:#334155;}
-html[data-theme="dark"] .raw-note-wrap label,
-html[data-theme="dark"] [id^="raw_note_wrap_"] label{color:#8ea3bd !important;}
-html[data-theme="dark"] .raw-input-row input[type="number"],
-html[data-theme="dark"] [id^="ri_"]{background:#0f1726 !important;border-color:#314155 !important;color:#eff6ff !important;}
-html[data-theme="dark"] [id^="rw_"]{color:#fda4af !important;}
-
-@media (max-width: 768px) {
-    html,body{max-width:100%;overflow-x:hidden;}
-    .info-grid{grid-template-columns:1fr !important;}
-    .production-save-bar{padding:.65rem 1rem;align-items:stretch;flex-direction:column;}
-    .production-save-copy{justify-content:center;text-align:center;}
-    .production-input-status{white-space:normal;text-align:center;}
-    .production-save-actions{width:100%;}
-    .production-save-actions .btn{flex:1 1 auto;}
-    #productionUsageForm{padding-bottom:9rem;}
-    .production-info-hero,.production-core-metrics{grid-template-columns:1fr;}
-    .production-info-hero{padding:1.05rem;gap:.55rem;}
-    .production-info-date{padding-top:0;}
-    .production-info-id{position:static;order:-1;}
-    .sec{padding:1rem !important;max-width:100%;overflow:hidden;}
-    .raw-summary-bar{align-items:stretch;}
-    .raw-summary-metrics{gap:.75rem 1rem;}
-    .raw-finished-panel{width:100%;display:flex;justify-content:flex-start;border-radius:18px;}
-    .raw-finished-metrics{width:100%;justify-content:space-between;white-space:normal;flex-wrap:wrap;gap:.45rem .8rem;}
-    .raw-finished-item{min-width:0;flex-wrap:wrap;}
-    .raw-card{padding:0.75rem !important;}
-    .raw-meta{grid-template-columns:1fr 1fr !important;gap:0.5rem !important;}
-    .mat-tbl,
-    .mat-tbl thead,
-    .mat-tbl tbody,
-    .mat-tbl tr,
-    .mat-tbl td{display:block;width:100% !important;min-width:0 !important;max-width:100% !important;box-sizing:border-box;}
-    .mat-tbl colgroup{display:none;}
-    .mat-tbl{font-size:0.88rem !important;border-collapse:separate !important;border-spacing:0 0.75rem !important;table-layout:auto !important;min-width:0 !important;max-width:100% !important;overflow:hidden;}
-    .mat-tbl thead{display:none;}
-    .mat-tbl tbody{display:flex;flex-direction:column;gap:0.8rem;}
-    .mat-tbl tr{border:1px solid #e2e8f0;border-left:4px solid #667eea;border-radius:12px;background:#fff;box-shadow:0 4px 14px rgba(15,23,42,.06);overflow:hidden;}
-    .mat-tbl tr:hover td{background:transparent;}
-    .mat-tbl tr.lot-gap-row{border:none;border-radius:0;box-shadow:none;background:transparent;margin-top:-0.6rem;}
-    .mat-tbl tr.lot-gap-row td{display:block !important;padding:0 !important;border-bottom:none;background:transparent !important;}
-    .mat-tbl td{display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center;gap:0.6rem;padding:0.58rem 0.75rem !important;border-bottom:1px solid #eef2f7;white-space:normal !important;overflow:visible !important;text-overflow:clip !important;word-break:keep-all;overflow-wrap:anywhere;}
-    .mat-tbl td::before{font-size:0.74rem;font-weight:800;color:#64748b;}
-    .mat-tbl td:nth-child(1){display:block;padding:0.75rem 0.8rem 0.5rem !important;background:#f8fafc;font-size:0.92rem;line-height:1.35;}
-    .mat-tbl td:nth-child(1)::before{content:'';}
-    .mat-tbl td:nth-child(2)::before{content:'단위';}
-    .mat-tbl td:nth-child(3)::before{content:'예상량';}
-    .mat-tbl td:nth-child(4)::before{content:'실제 사용량';}
-    .mat-tbl td:nth-child(5)::before{content:'로스량';}
-    .mat-tbl td:nth-child(6)::before{content:'수율';}
-    .mat-tbl td:last-child{border-bottom:none;}
-    .mat-tbl .ainfo{justify-content:flex-start;width:100%;min-width:0;}
-    .mat-tbl .ainfo .ainput{flex:1 1 auto;width:100%;max-width:100%;min-width:0;}
-    .ainput{width:100%;max-width:100%;min-width:0;min-height:38px;font-size:0.9rem;}
-    .lot-gap-panel{grid-template-columns:1fr;}
-    .lot-gap-fields{grid-template-columns:1fr;}
-    .expiry-split-row,
-    .expiry-split-readonly-row,
-    .expiry-split-readonly-row.no-sample{grid-template-columns:1fr;}
-    .expiry-readonly-columns{display:none;}
-    .expiry-split-readonly-row .expiry-split-field{display:grid;grid-template-columns:7rem 1fr;align-items:center;gap:.5rem;}
-    .expiry-split-readonly-row .expiry-split-field label{display:block;margin:0;}
-    .section-head{align-items:flex-start;}
-    .product-title-row{align-items:flex-start;flex-direction:column;}
-    .raw-change-btn{min-height:42px;}
-    .raw-change-modal-bg{align-items:flex-end;padding:.6rem;}
-    .raw-change-modal{width:100%;max-height:88vh;border-radius:18px 18px 12px 12px;}
-    .raw-change-head{padding:.9rem 1rem;}
-    .raw-change-body{padding:.9rem 1rem;}
-    .raw-change-targets{padding:.65rem;}
-    .raw-change-target{width:100%;justify-content:space-between;border-radius:12px;}
-    .raw-change-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.25rem;}
-    .raw-change-tab{flex:0 0 auto;}
-    .raw-change-list{grid-template-columns:1fr;}
-    .raw-change-actions{display:grid;grid-template-columns:1fr 1fr;padding:.85rem 1rem;}
-    .raw-section-title-row{width:100%;}
-    .raw-section-tools{width:100%;margin-left:0;justify-content:flex-end;}
-    .plan-edit-grid{grid-template-columns:1fr;}
-    .plan-line-wrap{grid-template-columns:repeat(2,minmax(0,1fr));}
-}
-html[data-theme="dark"] .mat-tbl tr{background:linear-gradient(180deg,#121a2a 0%,#101827 100%);border-color:#263244;box-shadow:0 14px 28px rgba(2,6,23,.22);}
-html[data-theme="dark"] .mat-tbl td{background:transparent;color:#dbe7f5;border-bottom-color:#223046;}
-html[data-theme="dark"] .mat-tbl td::before{color:#8ea3bd;}
-html[data-theme="dark"] .mat-tbl td:nth-child(1){background:#162133;color:#eff6ff;}
-html[data-theme="dark"] .mat-tbl tr:hover td{background:transparent;}
-/* Final override: every pending required field shares the same border tone. */
-html[data-theme="dark"] #productionUsageForm .expiry-split-field input.needs-input,
-html[data-theme="dark"] #productionUsageForm .personnel-management input.needs-input,
-html[data-theme="dark"] #productionUsageForm .personnel-management textarea.needs-input{
-    border-color:#6f624c !important;
-    border-width:1px !important;
-    background:#1a1b1d !important;
-    color:#e6e1d7 !important;
-    box-shadow:inset 0 0 0 1px rgba(154,132,91,.12) !important;
-}
-html[data-theme="dark"] #productionUsageForm .expiry-split-field input.needs-input::placeholder,
-html[data-theme="dark"] #productionUsageForm .personnel-management input.needs-input::placeholder,
-html[data-theme="dark"] #productionUsageForm .personnel-management textarea.needs-input::placeholder{
-    color:#9d9586 !important;
-}
-</style>
+<link rel="stylesheet" href="/static/css/production_detail.css">
 {% endblock %}
 
 {% block content %}
@@ -937,7 +26,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
 {% set expiry_date_value = u.override_expiry_date or u.register_default_expiry_date or '' %}
 {% set manufacture_date_value = u.override_manufacture_date or u.register_default_manufacture_date or '' %}
 <tr class="register-material-info-row"{% if u.variant_category %} data-variant-category="{{ u.variant_category }}" data-variant-material="{{ u.material_id }}"{% if not u.variant_selected %} hidden{% endif %}{% endif %}>
-    <td colspan="6">
+    <td colspan="7">
         <div class="register-lot-panel">
             <span class="register-lot-title">등록 이력 정보</span>
             <input type="hidden" id="mat_lot_deferred_{{ u.id }}" name="mat_lot_deferred_{{ u.id }}" value="{{ '1' if lot_deferred else '0' }}">
@@ -987,14 +76,14 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
 {% endif %}
 {% endmacro %}
 
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;gap:0.5rem;flex-wrap:wrap;">
+<div id="pd"><div class="pd-top">
     <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
-        <h1 style="margin:0;">🏭 생산 상세</h1>
+<h1>🏭 생산 상세</h1><span class="pd-intro">생산 정보와 인원, 원초 및 부자재 사용량을 확인합니다.</span>
         {% if production.entry_mode_meta.label %}
         <span style="display:inline-flex;align-items:center;padding:0.36rem 0.78rem;border-radius:999px;background:#ede9fe;color:#6d28d9;font-size:0.82rem;font-weight:800;">{{ production.entry_mode_meta.label }}</span>
         {% endif %}
     </div>
-    <div style="display:flex;gap:0.5rem;align-items:center;">
+<div class="pd-actions">
         {% if production.status != '완료' and can_edit %}
         <button type="button" class="btn btn-small" style="background:#2563eb;" onclick="openPlanEditModal()">생산계획 수정</button>
         {% if production.entry_mode != 'register' %}
@@ -1035,7 +124,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
 <div class="production-complete-banner">✅ 생산 완료</div>
 {% endif %}
 {% if production.entry_mode == 'register' %}
-<div style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:12px;padding:0.9rem 1rem;margin-bottom:1.25rem;color:#5b21b6;font-weight:700;">
+<div id="pd-register">
     {% if production.register_raw_stock_enabled %}등록모드 원초 재고 사용이 켜져 있습니다. 선택한 등록 원초 로트만 재고가 차감되며, 부자재·포장재는 차감되지 않습니다.{% else %}등록 모드로 입력된 생산건입니다. 재고 차감 없이 사용 내역만 기록되며, 캘린더·통계·생산일지에는 일반 생산건과 동일하게 반영됩니다.{% endif %}
 </div>
 {% endif %}
@@ -1091,18 +180,24 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
 </div>
 {% endif %}
 
+{% if material_management_mode_feature_enabled|default(false) and can_edit %}
+<form method="POST" id="pd-mode" action="/production/material-management-mode">
+    <input type="hidden" name="production_id" value="{{ production.id }}">
+    <input type="hidden" name="material_management_disabled" value="{{ '0' if material_management_disabled else '1' }}">
+</form>
+{% endif %}
 <form method="POST" action="/production/{{ production.id }}/update-usage" id="productionUsageForm" onsubmit="return validateProductionUsageForm(event);">
 <input type="hidden" name="return_edit" value="{{ '1' if edit_completed else '' }}">
 
-<div class="sec">
+<div class="sec pd-info">
     <h3>📦 생산 정보</h3>
     <div class="info-grid">
         <div class="production-info-hero">
             <div class="production-info-id">생산번호 <strong>PROD-{{ production.id }}</strong></div>
             <div class="production-info-product">
                 <div class="production-info-label-row">
-                    <div class="lbl">제품명</div>
-                    {% if production.product_code %}<span class="production-product-code">상품 코드 {{ production.product_code }}</span>{% endif %}
+{% if production.product_code %}                    <div class="lbl">제품 코드</div>{% endif %}
+                    {% if production.product_code %}<span class="production-product-code">{{ production.product_code }}</span>{% endif %}
                 </div>
                 <div class="val product-title-row">
                     <span>{{ production.product_name }}</span>
@@ -1138,15 +233,13 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
         <div class="info-item production-qty-card{% if production.uses_actual_quantity %} actual-emphasis{% endif %}">
             <div class="production-qty-head">
                 <div class="lbl">생산 낱봉 수량</div>
-                {% if production.uses_actual_quantity %}
-                <span class="production-qty-badge">실제 박스 기준</span>
+                </div>
+                <div class="val" id="pd-sachets">{% if is_finished_set %}-{% else %}{{ production.production_sachet_display }}개{% endif %}</div>
+                {% if not is_finished_set %}
+                <div class="production-qty-note" id="pd-basis" data-quantity="{{ production.box_quantity or 0 }}">{{ '실제' if production.uses_actual_quantity else '계획' }} {{ production.quantity_basis_boxes_display }} BOX × {{ production.box_quantity }}봉</div>
                 {% endif %}
             </div>
-            <div class="val">{% if is_finished_set %}-{% else %}{{ production.production_sachet_display }}개{% endif %}</div>
-            {% if production.uses_actual_quantity and not is_finished_set %}
-            <div class="production-qty-note">{{ production.quantity_basis_boxes_display }} BOX × {{ production.box_quantity }} 낱봉 기준</div>
-            {% endif %}
-        </div>
+            <div class="info-item"><div class="lbl">계획 박스 수</div><div class="val">{{ production.planned_boxes_display }} BOX</div></div>
         <div class="info-item production-qty-card{% if production.uses_actual_quantity %} actual-box-emphasis{% endif %}">
             <div class="production-qty-head">
                 <div class="lbl">실제 생산 박스 수 *</div>
@@ -1161,20 +254,21 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
                    value="{{ production.actual_boxes or production.planned_boxes }}"
                    min="1">
             <div id="actualBoxesDisplay" class="val">{{ production.actual_boxes_display }} BOX</div>
-            <div class="production-qty-note">소비기한별 박스 수 합계가 자동 반영됩니다.</div>
+            <div class="production-qty-note">소비기한별 박스 수 합계</div>
             {% endif %}
         </div>
         </div>
-        {% if production.status != '완료' %}
-        <div class="info-item"><div class="lbl">상태</div><div class="val">
-            {% if production.status == '진행중' %}<span class="badge badge-warning">진행중</span>
+
+        <div class="info-item pd-state"><div class="lbl">상태</div><div class="val">
+            {% if production.status == '완료' %}<span class="badge pd-done">완료</span>
+{% elif production.status == '진행중' %}<span class="badge badge-warning">진행중</span>
             {% else %}<span class="badge badge-info">예정</span>{% endif %}
         </div></div>
-        <div class="info-item"><div class="lbl">계획 박스 수</div><div class="val">{{ production.planned_boxes_display }} BOX</div></div>
-        {% endif %}
+
+
         {% if can_edit or (production.sample_excluded_total or 0) > 0 %}
-        <div class="info-item">
-            <div class="lbl">실제 반영 박스 수</div>
+        <div class="info-item pd-export">
+            <div class="lbl">샘플 제외 후 반영 박스 수</div>
             {% if not can_edit %}
             <div class="export-box-summary">
                 <div class="summary-main">{{ production.export_actual_boxes_display }} BOX</div>
@@ -1189,7 +283,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
             {% endif %}
         </div>
         {% endif %}
-        <div class="info-item" style="grid-column:1 / -1;">
+        <div class="info-item pd-expiry" style="grid-column:1 / -1;">
             <div class="lbl">소비기한 *</div>
             {% if not can_edit %}
             <div class="expiry-split-panel">
@@ -1236,13 +330,13 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
             <div class="expiry-split-panel">
                 <div class="expiry-split-head">
                     <button type="button" class="expiry-split-add" id="addExpiryRowBtn" onclick="addExpiryRow()">+ 소비기한 추가</button>
-                    <div class="expiry-split-guide">최대 3개까지 등록할 수 있고, 각 박스 수 합계가 실제 생산 박스 수로 자동 계산됩니다.</div>
+                    <div class="expiry-split-guide">최대 3개 · 샘플은 전체 생산량에 포함되고 수출 수량에서만 제외됩니다.</div>
                 </div>
                 <div class="expiry-split-rows">
                     {% for row in expiry_rows %}
                     <div class="expiry-split-row js-expiry-row" data-index="{{ row.index }}" {% if row.index > expiry_visible_count %}hidden{% endif %}>
                         <div class="expiry-split-field">
-                            <label>{{ ['첫 번째', '두 번째', '세 번째'][loop.index0] }} 소비기한</label>
+                            <label for="expiryDate{{ row.index }}">{{ ['첫 번째', '두 번째', '세 번째'][loop.index0] }} 소비기한</label>
                             <input type="text"
                                    name="{{ 'expiry_date' if row.index == 1 else 'expiry_date_' ~ row.index }}"
                                    id="expiryDate{{ row.index }}"
@@ -1252,7 +346,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
                                    oninput="syncExpiryRows()">
                         </div>
                         <div class="expiry-split-field">
-                            <label>박스 수</label>
+                            <label for="expiryBoxes{{ row.index }}">박스 수</label>
                             <input type="number"
                                    name="expiry_boxes_{{ row.index }}"
                                    id="expiryBoxes{{ row.index }}"
@@ -1293,7 +387,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
                         {% else %}
                         <div></div>
                         {% endif %}
-                        <div class="expiry-split-note-row">샘플 제외 박스는 전체 생산에는 포함되고 수출 일정표에서만 빠집니다.</div>
+
                     </div>
                     {% endfor %}
                 </div>
@@ -1308,22 +402,22 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
     <h3>👥 인원 관리</h3>
     <div class="info-grid personnel-grid" style="grid-template-columns:1fr 1fr 1fr 1.2fr 2fr;">
         <div class="info-item"><div class="lbl">공급 인원 *</div>
-            <input type="number" name="supply_people" min="0" value="{{ production.supply_people or '' }}" class="{% if production.line_usage_disabled %}personnel-input-muted{% else %}personnel-input-highlight{% endif %}"
+            <input type="number" aria-label="공급 인원" name="supply_people" min="0" value="{{ production.supply_people if production.supply_people is not none else '' }}" class="{% if production.line_usage_disabled %}personnel-input-muted{% else %}personnel-input-highlight{% endif %}"
                    {% if can_edit and not production.line_usage_disabled %}required{% elif can_edit and production.line_usage_disabled %}disabled{% else %}readonly{% endif %}
                    style="padding:0.4rem;border:1px solid #667eea;border-radius:6px;width:100%;">
         </div>
         <div class="info-item"><div class="lbl">포장 인원 *</div>
-            <input type="number" name="packing_people" min="0" value="{{ production.packing_people or '' }}" class="{% if production.line_usage_disabled %}personnel-input-muted{% else %}personnel-input-highlight{% endif %}"
+            <input type="number" aria-label="포장 인원" name="packing_people" min="0" value="{{ production.packing_people if production.packing_people is not none else '' }}" class="{% if production.line_usage_disabled %}personnel-input-muted{% else %}personnel-input-highlight{% endif %}"
                    {% if can_edit and not production.line_usage_disabled %}required{% elif can_edit and production.line_usage_disabled %}disabled{% else %}readonly{% endif %}
                    style="padding:0.4rem;border:1px solid #667eea;border-radius:6px;width:100%;">
         </div>
         <div class="info-item"><div class="lbl">외포장 인원 *</div>
-            <input type="number" name="outer_packing_people" min="0" value="{{ production.outer_packing_people or '' }}" class="personnel-input-highlight"
+            <input type="number" aria-label="외포장 인원" name="outer_packing_people" min="0" value="{{ production.outer_packing_people if production.outer_packing_people is not none else '' }}" class="personnel-input-highlight"
                    {% if can_edit %}required{% else %}readonly{% endif %}
                    style="padding:0.4rem;border:1px solid #667eea;border-radius:6px;width:100%;">
         </div>
         <div class="info-item"><div class="lbl">작업시간 *</div>
-            <input type="text" name="work_time" value="{{ production.work_time or '' }}" placeholder="예: 08:30~17:30" class="personnel-input-highlight"
+            <input type="text" aria-label="작업시간" name="work_time" value="{{ production.work_time or '' }}" placeholder="예: 08:30~17:30" class="personnel-input-highlight"
                    {% if can_edit %}required{% else %}readonly{% endif %}
                    style="padding:0.4rem;border:1px solid #667eea;border-radius:6px;width:100%;">
         </div>
@@ -1420,13 +514,13 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
          {% if can_edit %}onclick="toggleCard({{ rm.rm_id }})"{% endif %}>
         <div style="display:flex;justify-content:space-between;align-items:center;">
             <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-                <strong class="js-raw-name">🌿 {{ rm.rm_name }}</strong>
+                <strong class="js-raw-name">{{ rm.rm_name }}</strong>
                 {% if rm.is_temp_raw %}
                 <span style="font-size:0.72rem;font-weight:800;padding:0.16rem 0.5rem;border-radius:999px;background:#eef2ff;color:#3730a3;">임시 추가</span>
                 {% endif %}
             </div>
             <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-                <span class="js-raw-stock-badge" style="font-size:0.85rem;padding:0.2rem 0.6rem;border-radius:20px;background:{% if rm.current_stock > 20 %}#e8f5e9;color:#27ae60{% elif rm.current_stock > 5 %}#fff3e0;color:#e67e22{% else %}#fce4ec;color:#e74c3c{% endif %};">재고 {{ rm.current_stock|int }}속</span>
+                <span class="js-raw-stock-badge" style="font-size:0.85rem;padding:0.2rem 0.6rem;border-radius:20px;background:{% if rm.current_stock > 20 %}#e8f5e9;color:#27ae60{% elif rm.current_stock > 5 %}#fff3e0;color:#e67e22{% else %}#fce4ec;color:#e74c3c{% endif %};">재고 {{ "{:,}".format(rm.current_stock|int) }}속</span>
                 {% if can_edit and rm.is_temp_raw %}
                 <button type="button" onclick="removeTempRawCard({{ rm.rm_id }}); event.stopPropagation();" style="border:none;background:#fee2e2;color:#b91c1c;border-radius:999px;padding:0.22rem 0.6rem;font-size:0.75rem;font-weight:700;cursor:pointer;">제거</button>
                 {% endif %}
@@ -1435,7 +529,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
         <div class="raw-meta">
             <div><div class="ml">자호</div><div class="mv js-raw-car">{{ saved_raw_car or '-' }}</div></div>
             <div><div class="ml">입고일</div><div class="mv js-raw-date">{{ saved_raw_receiving_date or '-' }}</div></div>
-            <div><div class="ml">현재 재고</div><div class="mv js-raw-stock {% if rm.current_stock < 5 %}warn{% else %}ok{% endif %}">{{ rm.current_stock|int }}속</div></div>
+            <div><div class="ml">현재 재고</div><div class="mv js-raw-stock {% if rm.current_stock < 5 %}warn{% else %}ok{% endif %}">{{ "{:,}".format(rm.current_stock|int) }}속</div></div>
             {% if not can_edit %}
             <div><div class="ml">사용량</div><div class="mv">{{ rm.actual_quantity|round(1) if (rm.actual_quantity is defined and rm.actual_quantity is not none) else '-' }}속</div></div>
             <div><div class="ml">수율</div><div class="mv">{{ (rm.yield_rate|round(1) ~ '%') if (rm.yield_rate is defined and rm.yield_rate is not none) else '-' }}</div></div>
@@ -1527,11 +621,11 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
             <div style="margin-top:0.22rem;font-size:0.78rem;color:{% if material_management_disabled %}#64748b{% else %}#9a3412{% endif %};">{% if material_management_disabled %}생산량과 원초만 기록합니다. 이 작업장의 이후 생산 상세에도 동일하게 적용됩니다.{% else %}부자재·포장재 사용량과 재고를 함께 관리합니다. 원초와 생산량만 기록하려면 라이트 생산 모드로 전환하세요.{% endif %}</div>
         </div>
         {% if can_edit %}
-        <form method="POST" action="/production/material-management-mode" style="margin:0;">
-            <input type="hidden" name="production_id" value="{{ production.id }}">
-            <input type="hidden" name="material_management_disabled" value="{{ '0' if material_management_disabled else '1' }}">
-            <button type="submit" class="btn btn-small" style="background:{% if material_management_disabled %}#2563eb{% else %}#64748b{% endif %};" onclick="return confirm('{% if material_management_disabled %}이 작업장의 원부자재 관리를 다시 시작할까요?{% else %}이 작업장의 원부자재·포장재 관리를 중지할까요? 이후 생산 상세에서는 생산량과 원초만 관리합니다.{% endif %}')">{% if material_management_disabled %}📦 원부자재 관리 시작{% else %}🌿 원부자재 관리 안함{% endif %}</button>
-        </form>
+
+
+
+            <button type="submit" form="pd-mode" class="btn btn-small" style="background:{% if material_management_disabled %}#2563eb{% else %}#64748b{% endif %};" onclick="return confirm('{% if material_management_disabled %}이 작업장의 원부자재 관리를 다시 시작할까요?{% else %}이 작업장의 원부자재·포장재 관리를 중지할까요? 이후 생산 상세에서는 생산량과 원초만 관리합니다.{% endif %}')">{% if material_management_disabled %}📦 원부자재 관리 시작{% else %}🌿 원부자재 관리 안함{% endif %}</button>
+
         {% endif %}
     </div>
 </div>
@@ -1543,23 +637,20 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
         <h3>📦 반제품 사용량</h3>
     </div>
     <table class="mat-tbl">
-        <thead><tr><th>반제품명</th><th>단위</th><th>예상량</th><th>실제 사용량</th><th>로스량</th><th>수율</th></tr></thead>
+        <thead><tr><th>반제품명</th><th>단위</th><th>재고</th><th>예상량</th><th>실제 사용량</th><th>로스량</th><th>수율</th></tr></thead>
         <tbody id="componentBody">
         {% for u in component_list %}
         <tr data-uid="{{ u.id }}" data-pbox="{{ ((u.expected_quantity|default(0)) / calc_base_boxes)|round(6) if calc_base_boxes else 0 }}">
             <td><strong>{{ u.material_name }}</strong></td>
             <td>
-                <div class="unit-stock">
-                    <span>{{ u.unit }}</span>
-                    <span class="unit-stock-badge {% if (u.current_stock or 0) < (u.expected_quantity or 0) %}low{% endif %}">재고 {{ '%.1f'|format(u.current_stock or 0) }}</span>
-                </div>
+                {{ u.unit }}</td><td><span data-stock="{{ u.current_stock or 0 }}" class="unit-stock-badge {% if (u.current_stock or 0) < (u.expected_quantity or 0) %}low{% endif %}">{{ "{:,.1f}".format(u.current_stock or 0) }}</span>
             </td>
             <td id="exp_{{ u.id }}">{{ (u.expected_quantity|default(0))|round(1) }}</td>
             <td>
                 {% if not can_edit %}
                 {{ u.actual_quantity|round(1) if u.actual_quantity else '-' }}
                 {% else %}
-                <input type="number" name="actual_mat_{{ u.id }}" class="ainput" step="0.1" value="{{ u.actual_quantity|round(1) if u.actual_quantity else '' }}" placeholder="0.0" oninput="calcLoss({{ u.id }}, this.value); syncRegisterLotFromActual({{ u.id }})">
+                <input type="number" name="actual_mat_{{ u.id }}" aria-label="{{ u.material_name }} 실제 사용량" class="ainput" step="0.1" value="{{ u.actual_quantity|round(1) if u.actual_quantity else '' }}" placeholder="0.0" oninput="calcLoss({{ u.id }}, this.value); syncRegisterLotFromActual({{ u.id }})">
                 {% endif %}
             </td>
             <td id="loss_{{ u.id }}">{% if u.loss_quantity is defined and u.loss_quantity is not none %}<span class="{% if u.loss_quantity > 0 %}lp{% else %}lm{% endif %}">{% if u.loss_quantity > 0 %}+{% endif %}{{ u.loss_quantity|round(1) }}</span>{% else %}-{% endif %}</td>
@@ -1606,16 +697,13 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
         {% endif %}
     </div>
     <table class="mat-tbl">
-        <thead><tr><th>부자재명</th><th>단위</th><th>예상량</th><th>실제 사용량</th><th>로스량</th><th>수율</th></tr></thead>
+        <thead><tr><th>부자재명</th><th>단위</th><th>재고</th><th>예상량</th><th>실제 사용량</th><th>로스량</th><th>수율</th></tr></thead>
         <tbody id="matBody">
         {% for u in base_items %}
         <tr data-uid="{{ u.id }}" data-pbox="{{ ((u.expected_quantity|default(0)) / calc_base_boxes)|round(6) if calc_base_boxes else 0 }}">
             <td><strong>{{ u.material_name }}</strong></td>
             <td>
-                <div class="unit-stock">
-                    <span>{{ u.unit }}</span>
-                    <span class="unit-stock-badge {% if (u.current_stock or 0) < (u.expected_quantity or 0) %}low{% endif %}">재고 {{ '%.1f'|format(u.current_stock or 0) }}</span>
-                </div>
+                {{ u.unit }}</td><td><span data-stock="{{ u.current_stock or 0 }}" class="unit-stock-badge {% if (u.current_stock or 0) < (u.expected_quantity or 0) %}low{% endif %}">{{ "{:,.1f}".format(u.current_stock or 0) }}</span>
             </td>
             <td id="exp_{{ u.id }}">{{ (u.expected_quantity|default(0))|round(1) }}</td>
             <td>
@@ -1625,7 +713,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
                 {{ u.actual_quantity|round(1) if u.actual_quantity else '-' }}
                 <div style="font-size:0.72rem;color:#8fb3d9;margin-top:0.2rem;">{{ u.aggregate_count }}개 로트 합산</div>
                 {% elif can_edit %}
-                <input type="number" name="actual_mat_{{ u.id }}" class="ainput" step="0.1" value="{{ u.actual_quantity|round(1) if u.actual_quantity else '' }}" placeholder="0.0" oninput="calcLoss({{ u.id }}, this.value); syncRegisterLotFromActual({{ u.id }})">
+                <input type="number" name="actual_mat_{{ u.id }}" aria-label="{{ u.material_name }} 실제 사용량" class="ainput" step="0.1" value="{{ u.actual_quantity|round(1) if u.actual_quantity else '' }}" placeholder="0.0" oninput="calcLoss({{ u.id }}, this.value); syncRegisterLotFromActual({{ u.id }})">
                 {% else %}
                 {{ u.actual_quantity|round(1) if u.actual_quantity else '-' }}
                 {% endif %}
@@ -1636,7 +724,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
         {{ register_material_info_row(u) }}
         {% if can_edit and production.entry_mode != 'register' and (u.aggregate_count|default(1)) == 1 and u.has_lot_info_gap and u.lot_info_gap %}
         <tr class="lot-gap-row">
-            <td colspan="6">
+            <td colspan="7">
                 <div class="lot-gap-panel">
                     <div class="lot-gap-copy">
                         <div class="lot-gap-badge">정보 보완 필요</div>
@@ -1702,16 +790,13 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
         {% endif %}
     </div>
     <table class="mat-tbl">
-        <thead><tr><th>포장재명</th><th>단위</th><th>예상량</th><th>실제 사용량</th><th>로스량</th><th>수율</th></tr></thead>
+        <thead><tr><th>포장재명</th><th>단위</th><th>재고</th><th>예상량</th><th>실제 사용량</th><th>로스량</th><th>수율</th></tr></thead>
         <tbody id="packBody">
         {% for u in ordered_pack %}
         <tr data-uid="{{ u.id }}" data-pbox="{{ u.variant_quantity_per_box if u.variant_category else (((u.expected_quantity|default(0)) / calc_base_boxes)|round(6) if calc_base_boxes else 0) }}"{% if u.variant_category %} data-variant-category="{{ u.variant_category }}" data-variant-material="{{ u.material_id }}"{% if not u.variant_selected %} hidden{% endif %}{% endif %}>
             <td><strong>{{ u.material_name }}</strong></td>
             <td>
-                <div class="unit-stock">
-                    <span>{{ u.unit }}</span>
-                    <span class="unit-stock-badge {% if (u.current_stock or 0) < (u.expected_quantity or 0) %}low{% endif %}">재고 {{ '%.1f'|format(u.current_stock or 0) }}</span>
-                </div>
+                {{ u.unit }}</td><td><span data-stock="{{ u.current_stock or 0 }}" class="unit-stock-badge {% if (u.current_stock or 0) < (u.expected_quantity or 0) %}low{% endif %}">{{ "{:,.1f}".format(u.current_stock or 0) }}</span>
             </td>
             <td id="exp_{{ u.id }}">{{ (u.expected_quantity|default(0))|round(1) }}</td>
             <td>
@@ -1721,7 +806,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
                 {{ u.actual_quantity|round(1) if u.actual_quantity else '-' }}
                 <div style="font-size:0.72rem;color:#8fb3d9;margin-top:0.2rem;">{{ u.aggregate_count }}개 로트 합산</div>
                 {% elif can_edit %}
-                <input type="number" name="actual_mat_{{ u.id }}" class="ainput" step="0.1" value="{{ u.actual_quantity|round(1) if u.actual_quantity else '' }}" placeholder="0.0" oninput="calcLoss({{ u.id }}, this.value); syncRegisterLotFromActual({{ u.id }})">
+                <input type="number" name="actual_mat_{{ u.id }}" aria-label="{{ u.material_name }} 실제 사용량" class="ainput" step="0.1" value="{{ u.actual_quantity|round(1) if u.actual_quantity else '' }}" placeholder="0.0" oninput="calcLoss({{ u.id }}, this.value); syncRegisterLotFromActual({{ u.id }})">
                 {% else %}
                 {{ u.actual_quantity|round(1) if u.actual_quantity else '-' }}
                 {% endif %}
@@ -1732,7 +817,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
         {{ register_material_info_row(u) }}
         {% if can_edit and production.entry_mode != 'register' and (u.aggregate_count|default(1)) == 1 and u.has_lot_info_gap and u.lot_info_gap %}
         <tr class="lot-gap-row">
-            <td colspan="6">
+            <td colspan="7">
                 <div class="lot-gap-panel">
                     <div class="lot-gap-copy">
                         <div class="lot-gap-badge">정보 보완 필요</div>
@@ -1794,15 +879,15 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
 <div class="production-save-bar">
         <div class="production-save-copy">
             <strong>저장 전 확인</strong>
-            <span id="productionInputGuidance" class="production-input-status" role="status">필수 입력 항목 확인 중</span>
-            <span>{% if material_management_disabled %}원초 사용량만 반영됩니다.{% elif production.entry_mode == 'register' %}입력한 사용량은 생산 이력으로 저장됩니다.{% else %}저장 시 선택한 원초 및 부자재 재고가 차감됩니다.{% endif %}</span>
+<button type="button" id="productionInputGuidance" class="production-input-status" aria-live="polite" onclick="focusMissingInput()">필수 입력 항목 확인 중</button>
+<span id="pd-impact">{% if production.entry_mode == 'register' %}생산 이력만 저장합니다.{% elif material_management_disabled %}완료 시 원초 사용량만 반영됩니다.{% else %}완료 시 선택한 원초와 부자재 사용량이 재고에 반영됩니다.{% endif %}</span>
         </div>
         <div class="production-save-actions">
         <a href="/production" class="btn btn-secondary production-save-btn save-cancel"><span class="save-action-icon">←</span>취소</a>
         {% if not edit_completed %}
         <button type="submit" class="btn btn-secondary production-save-btn save-temp" name="save_action" value="temp" formnovalidate><span class="save-action-icon">◷</span>임시저장</button>
         {% endif %}
-        <button type="submit" class="btn production-save-btn save-complete" name="save_action" value="complete" onclick="return confirm('{{ '완료건을 수정 저장하시겠습니까?' if edit_completed else ('등록모드로 저장할까요? 재고는 차감되지 않습니다.' if production.entry_mode == 'register' else '저장하고 생산을 완료 처리하시겠습니까?') }}')"><span class="save-action-icon">✓</span>{{ '수정 저장' if edit_completed else ('등록 저장' if production.entry_mode == 'register' else '저장 및 완료') }}</button>
+        <button type="submit" class="btn production-save-btn save-complete" name="save_action" value="complete" onclick="return confirmProductionSave()"><span class="save-action-icon">✓</span>{{ '수정 저장' if edit_completed else ('등록 저장' if production.entry_mode == 'register' else '저장 및 완료') }}</button>
         </div>
     </div>
 {% elif production.status != '완료' %}
@@ -1874,6 +959,7 @@ html[data-theme="dark"] #productionUsageForm .personnel-management textarea.need
     </div>
 </div>
 {% endif %}
+</div>
 
 <script>
 function syncRegisterProductionExpiry(input, expiryMonths) {
@@ -1911,6 +997,33 @@ let selectedRawChangeId = null;
 let rawChangeActiveTab = 'all';
 const AUTO_OPEN_PLAN_EDIT = {{ auto_open_plan_edit|tojson }};
 
+const saveBar = document.querySelector('#productionUsageForm .production-save-bar');
+if (saveBar && window.ResizeObserver) {
+    new ResizeObserver(() => {
+        saveBar.closest('form').style.setProperty('--save-height', saveBar.offsetHeight + 'px');
+    }).observe(saveBar);
+}
+function updateImpact(){
+    const impact = document.getElementById('pd-impact');
+    const banner = document.getElementById('pd-register');
+    if (banner && impact && IS_REGISTER_MODE) banner.textContent = REGISTER_RAW_STOCK_ENABLED
+        ? '등록모드 · 선택한 원초만 차감하며 부자재와 포장재는 차감하지 않습니다.'
+        : '등록모드 · 재고 차감 없이 생산 이력만 기록합니다.';
+    if (impact && IS_REGISTER_MODE) impact.textContent = REGISTER_RAW_STOCK_ENABLED
+        ? '등록 시 선택한 원초만 재고에서 차감됩니다.'
+        : '생산 이력만 등록하며 재고는 차감하지 않습니다.';
+}
+function confirmProductionSave(){
+    const message = document.getElementById('pd-impact').textContent;
+    return confirm(message + '\n' + (IS_COMPLETED_PRODUCTION ? '완료건을 수정 저장할까요?' : '저장하고 생산을 완료할까요?'));
+}
+function focusMissingInput(){
+    const target = document.querySelector('#productionUsageForm .needs-input');
+    if(target){
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'center'});
+    }
+}
 function refreshInputGuidance(){
     const status = document.getElementById('productionInputGuidance');
     const form = document.getElementById('productionUsageForm');
@@ -1932,6 +1045,8 @@ function refreshInputGuidance(){
         input.classList.toggle('needs-input', isMissing);
         input.setAttribute('aria-invalid', isMissing ? 'true' : 'false');
     });
+    status.disabled = !missingInputs.length;
+    status.title = missingInputs.length ? "첫 미입력 항목으로 이동" : "";
     status.classList.toggle('complete', missingInputs.length === 0);
     status.textContent = missingInputs.length
         ? `필수 입력 ${missingInputs.length}개 남음`
@@ -1941,6 +1056,7 @@ function refreshInputGuidance(){
 document.querySelectorAll('[data-register-variant]').forEach(syncRegisterVariantRows);
 
 window.onload = () => {
+    updateImpact();
     initSampleBoxUi();
     syncExpiryRows();
     syncRawSokUi();
@@ -2000,6 +1116,7 @@ function syncSampleToggleLabel(index){
     const sampleValue = parseFloat(input.value);
     const hasSample = !Number.isNaN(sampleValue) && sampleValue > 0;
     btn.classList.toggle('active', hasSample || !wrap.classList.contains('expiry-split-toggle-hidden'));
+    btn.setAttribute('aria-expanded', String(!wrap.classList.contains('expiry-split-toggle-hidden')));
     btn.textContent = hasSample ? `샘플 제외 ${sampleValue} BOX` : '샘플 제외';
 }
 
@@ -2023,32 +1140,19 @@ function addExpiryRow(){
 }
 
 function removeExpiryRow(index){
-    const row = document.querySelector(`.js-expiry-row[data-index="${index}"]`);
-    if(!row || index <= 1) return;
-    const dateInput = document.getElementById(`expiryDate${index}`);
-    const boxInput = document.getElementById(`expiryBoxes${index}`);
-    const sampleInput = document.getElementById(`sampleExcludedBoxes${index}`);
-    const sampleWrap = document.getElementById(`sampleBoxWrap${index}`);
-    if(dateInput) dateInput.value = '';
-    if(boxInput) boxInput.value = '';
-    if(sampleInput) sampleInput.value = '';
-    if(sampleWrap) sampleWrap.classList.add('expiry-split-toggle-hidden');
-    syncSampleToggleLabel(index);
-    row.hidden = true;
-
-    while(expiryVisibleCount > 1){
-        const currentRow = document.querySelector(`.js-expiry-row[data-index="${expiryVisibleCount}"]`);
-        const currentDateInput = document.getElementById(`expiryDate${expiryVisibleCount}`);
-        const currentBoxInput = document.getElementById(`expiryBoxes${expiryVisibleCount}`);
-        const hasValue = !!((currentDateInput && currentDateInput.value) || (currentBoxInput && currentBoxInput.value));
-        if(hasValue){
-            break;
+    if(index <= 1 || index > expiryVisibleCount) return;
+    // Move later dates together with their samples, preserving sequential form names.
+    for(let i=index; i<=expiryVisibleCount; i++){
+        const hasNext = i < expiryVisibleCount;
+        for(const prefix of ['expiryDate', 'expiryBoxes', 'sampleExcludedBoxes']){
+            const field = document.getElementById(prefix+i);
+            field.value = hasNext ? document.getElementById(prefix+(i+1)).value : '';
         }
-        if(currentRow){
-            currentRow.hidden = true;
-        }
-        expiryVisibleCount -= 1;
+        const nextWrap = hasNext && document.getElementById('sampleBoxWrap'+(i+1));
+        document.getElementById('sampleBoxWrap'+i).classList.toggle('expiry-split-toggle-hidden',
+            !nextWrap || nextWrap.classList.contains('expiry-split-toggle-hidden'));
     }
+    expiryVisibleCount--;
     syncExpiryRows();
 }
 
@@ -2102,6 +1206,13 @@ function syncExpiryRows(){
     const actualBoxesDisplayEl = document.getElementById('actualBoxesDisplay');
     if(actualBoxesDisplayEl){
         actualBoxesDisplayEl.textContent = actualBoxesEl.value ? `${formatRawNumber(actualBoxesEl.value)} BOX` : '-';
+    }
+    const basis = document.getElementById('pd-basis');
+    if(basis){
+        const quantity = Number(basis.dataset.quantity);
+        const boxes = hasAnyBoxInput ? normalizedTotal : PLANNED;
+        document.getElementById('pd-sachets').textContent = (boxes * quantity).toLocaleString('ko-KR') + '개';
+        basis.textContent = (hasAnyBoxInput ? '실제 ' : '계획 ') + formatRawNumber(boxes) + ' BOX × ' + quantity + '봉';
     }
     const normalizedSampleTotal = Math.round(totalSampleBoxes * 100) / 100;
     const exportActualBoxesEl = document.getElementById('exportActualBoxes');
@@ -2381,6 +1492,14 @@ function recalcAll(){
         const newExp = Math.ceil(pb * boxes * 10) / 10;
         const ec = document.getElementById(`exp_${uid}`);
         if(ec) ec.textContent = newExp.toFixed(1);
+        const stock = row.querySelector('.unit-stock-badge');
+        if(stock){
+            const demand = boxes > 0 ? newExp : Math.ceil(pb * PLANNED * 10) / 10;
+            const short = Number(stock.dataset.stock) < demand;
+            stock.dataset.basis = boxes > 0 ? '실제 생산량' : '계획량';
+            stock.classList.toggle('low',short);
+            stock.title = short ? stock.dataset.basis + ' 기준으로 재고가 부족합니다.' : '현재 재고';
+        }
         const actualInput = document.querySelector(`input[name="actual_mat_${uid}"]`);
         if(actualInput){
             calcLoss(uid, actualInput.value, newExp);
@@ -2659,6 +1778,7 @@ async function toggleRegisterRawStockMode(){
         const payload = await response.json();
         if(!response.ok || !payload.ok) throw new Error(payload.message || '설정 변경에 실패했습니다.');
         REGISTER_RAW_STOCK_ENABLED = !!payload.enabled;
+        updateImpact();
         document.getElementById('registerRawStockEnabled').value = REGISTER_RAW_STOCK_ENABLED ? '1' : '0';
         if(REGISTER_RAW_STOCK_ENABLED){
             if(button){
@@ -2721,7 +1841,7 @@ function buildTempRawCard(option, isTemp = true){
     card.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;">
             <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-                <strong class="js-raw-name">🌿 ${escapeHtml(option.name || '원초')}</strong>
+                <strong class="js-raw-name">${escapeHtml(option.name || '원초')}</strong>
                 ${isTemp ? '<span style="font-size:0.72rem;font-weight:800;padding:0.16rem 0.5rem;border-radius:999px;background:#eef2ff;color:#3730a3;">임시 추가</span>' : '<span style="font-size:0.72rem;font-weight:800;padding:0.16rem 0.5rem;border-radius:999px;background:#ecfdf5;color:#047857;">등록 원초</span>'}
             </div>
             <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">

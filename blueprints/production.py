@@ -8,7 +8,6 @@ import logging
 import os
 import re
 
-from markupsafe import Markup, escape
 
 from core import (
     admin_required,
@@ -192,6 +191,7 @@ def _ensure_auto_work_days_for_month(conn, cursor, year, month):
         ).fetchall()
     }
 
+    owns_transaction = not conn.in_transaction
     inserted = False
     current_day = month_start
     while current_day <= month_end:
@@ -209,7 +209,7 @@ def _ensure_auto_work_days_for_month(conn, cursor, year, month):
                 inserted = True
         current_day += timedelta(days=1)
 
-    if inserted:
+    if inserted and owns_transaction:
         conn.commit()
 
 
@@ -447,16 +447,6 @@ def _normalize_schedule_special_note_color(value):
     return color
 
 
-def _get_schedule_special_note_color_meta(value):
-    color = _normalize_schedule_special_note_color(value)
-    meta = {
-        'blue': {'label': '일반', 'class_name': 'note-color-blue'},
-        'amber': {'label': '주의', 'class_name': 'note-color-amber'},
-        'rose': {'label': '중요', 'class_name': 'note-color-rose'},
-    }
-    return meta.get(color, meta['blue'])
-
-
 def _load_schedule_special_notes(cursor, workplace, start_date, end_date):
     rows = cursor.execute(
         '''
@@ -468,11 +458,7 @@ def _load_schedule_special_notes(cursor, workplace, start_date, end_date):
         ''',
         (workplace, start_date, end_date),
     ).fetchall()
-    notes = [_normalize_schedule_special_note_payload(row) for row in rows]
-    grouped = defaultdict(list)
-    for note in notes:
-        grouped[note['note_date']].append(note)
-    return notes, grouped
+    return [_normalize_schedule_special_note_payload(row) for row in rows]
 
 
 def _parse_schedule_special_note_dates(raw_dates):
@@ -508,179 +494,31 @@ def _get_schedule_work_status_meta(work_data):
     return {'text': '', 'class_name': '', 'day_class': ''}
 
 
-def _build_schedule_initial_calendar_html(year, month, schedules_list, work_days_data, special_notes_by_date=None):
-    first_weekday, days_in_month = calendar.monthrange(year, month)
-    first_weekday = (first_weekday + 1) % 7
-    rows_by_date = defaultdict(list)
-    for schedule in schedules_list:
-        rows_by_date[str(schedule.get('scheduled_date') or '')].append(schedule)
-    special_notes_by_date = special_notes_by_date or {}
-
-    html_parts = []
-    for _ in range(first_weekday):
-        html_parts.append('<div class="calendar-day other-month"></div>')
-
-    for day in range(1, days_in_month + 1):
-        date_str = f'{year}-{month:02d}-{day:02d}'
-        work_data = work_days_data.get(date_str) or {}
-        status_meta = _get_schedule_work_status_meta(work_data)
-        day_classes = ['calendar-day']
-        if status_meta['day_class']:
-            day_classes.append(status_meta['day_class'])
-        html_parts.append(
-            f'<div class="{" ".join(day_classes)}" onclick="openAddModal(\'{escape(date_str)}\')">'
-        )
-        html_parts.append('<div class="day-header" style="display:flex;justify-content:space-between;align-items:center;">')
-        html_parts.append(f'<div class="day-number">{day}</div>')
-        if status_meta['text']:
-            html_parts.append(
-                f'<span class="work-status-tag {escape(status_meta["class_name"])}">{escape(status_meta["text"])}</span>'
-            )
-        day_rows = rows_by_date.get(date_str, [])
-        if day_rows:
-            html_parts.append(f'<span class="schedule-count">{len(day_rows)}건</span>')
-        html_parts.append('</div>')
-        holiday_caption = str(work_data.get('holiday_caption') or '').strip()
-        if holiday_caption:
-            html_parts.append(f'<div class="holiday-caption">{escape(holiday_caption)}</div>')
-        day_notes = special_notes_by_date.get(date_str) or []
-        if day_notes:
-            html_parts.append('<div class="day-special-notes">')
-            for note in day_notes:
-                note_id = int(note.get('id') or 0)
-                color_meta = _get_schedule_special_note_color_meta(note.get('note_color'))
-                html_parts.append(
-                    f'<button type="button" class="special-note-item {escape(color_meta["class_name"])}" onclick="event.stopPropagation(); openSpecialNoteModalById({note_id});">'
-                )
-                html_parts.append(f'<span class="special-note-title">{escape(str(note.get("title") or ""))}</span>')
-                html_parts.append(
-                    f'<span class="special-note-delete-btn" title="삭제" onclick="event.stopPropagation(); deleteSpecialNote({note_id});">×</span>'
-                )
-                html_parts.append('</button>')
-            html_parts.append('</div>')
-        if day_rows:
-            html_parts.append('<div class="day-schedules">')
-            for schedule in day_rows:
-                is_completed = bool(schedule.get('is_completed')) or str(schedule.get('status') or '').strip() == '완료'
-                line_text = str(schedule.get('line') or '').strip()
-                production_id = int(schedule.get('production_id') or 0)
-                detail_url = f'/production/{production_id}' if production_id > 0 else f'/schedules/{date_str}'
-                item_classes = 'schedule-item done' if is_completed else 'schedule-item'
-                html_parts.append(
-                    f'<div class="{item_classes}" style="position:relative;cursor:pointer;" onclick="event.stopPropagation(); window.location.href=\'{escape(detail_url)}\';">'
-                )
-                html_parts.append(f'<div class="schedule-name">{escape(str(schedule.get("product_name") or ""))}</div>')
-                entry_meta = _get_production_entry_mode_meta(schedule.get('entry_mode'))
-                if entry_meta['label']:
-                    html_parts.append(
-                        f'<span class="done-badge" style="background:#ede9fe;color:#5b21b6;">{escape(entry_meta["label"])}</span>'
-                    )
-                if str(schedule.get('source') or '') == 'export':
-                    label = str(schedule.get('export_container_label') or '').strip()
-                    badge_text = f'수출 {label}' if label else '수출'
-                    html_parts.append(f'<span class="export-container-badge">{escape(badge_text)}</span>')
-                elif str(schedule.get('source') or '') == 'set_assembly':
-                    html_parts.append('<span class="done-badge" style="background:#dcfce7;color:#166534;">세트 조립</span>')
-                if is_completed:
-                    html_parts.append('<span class="done-badge">완료</span>')
-                html_parts.append('<div class="schedule-info">')
-                if is_completed:
-                    html_parts.append(f'<span class="schedule-quantity actual-quantity">{_format_schedule_quantity(schedule.get("actual_boxes"))}{escape(str(schedule.get("quantity_unit") or "박스"))}</span>')
-                else:
-                    html_parts.append(f'<span class="schedule-quantity planned-quantity">{_format_schedule_quantity(schedule.get("planned_boxes"))}{escape(str(schedule.get("quantity_unit") or "박스"))}</span>')
-                if line_text:
-                    html_parts.append('<div class="line-container">')
-                    for line_value in [item.strip() for item in line_text.split(',') if item.strip()]:
-                        html_parts.append(f'<span class="line-tag">L{escape(line_value)}</span>')
-                    html_parts.append('</div>')
-                html_parts.append('</div>')
-                tooltip = f'{str(schedule.get("product_name") or "")} - {_format_schedule_quantity(schedule.get("planned_boxes"))}{str(schedule.get("quantity_unit") or "박스")}'
-                if line_text:
-                    tooltip += f'&#10;라인: {line_text}'
-                delete_title = '완료 건은 삭제할 수 없습니다.' if is_completed else ('수출 일정에서 이 날짜를 제외합니다.' if str(schedule.get('source') or '') == 'export' else '삭제')
-                html_parts.append(
-                    f'<button class="calendar-delete-btn" {"disabled" if is_completed else ""} title="{escape(delete_title)}" onclick="event.stopPropagation(); deleteScheduleFromCalendar({int(schedule.get("id") or 0)}, {str(is_completed).lower()}, {str(str(schedule.get("source") or "") == "export").lower()});">🗑</button>'
-                )
-                html_parts.append('</div>')
-            html_parts.append('</div>')
-        html_parts.append('</div>')
-
-    total_rendered = first_weekday + days_in_month
-    trailing_days = (7 - (total_rendered % 7)) % 7
-    for _ in range(trailing_days):
-        html_parts.append('<div class="calendar-day other-month"></div>')
-    return Markup(''.join(html_parts))
-
-
-def _build_schedule_initial_mobile_html(year, month, schedules_list, work_days_data, special_notes_by_date=None):
-    special_notes_by_date = special_notes_by_date or {}
-    month_key = f'{year}-{month:02d}'
-    monthly_rows = [
-        schedule for schedule in schedules_list
-        if str(schedule.get('scheduled_date') or '').startswith(month_key)
-    ]
-    monthly_rows.sort(key=lambda row: (str(row.get('scheduled_date') or ''), str(row.get('product_name') or '')))
-    note_dates = sorted(date_key for date_key in special_notes_by_date.keys() if str(date_key or '').startswith(month_key))
-    if not monthly_rows and not note_dates:
-        return Markup('<div class="mobile-empty-state">이번 달에 등록된 생산 일정이 없습니다.</div>')
-
-    weekdays = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일']
-    grouped = defaultdict(list)
-    for row in monthly_rows:
-        grouped[str(row.get('scheduled_date') or '')].append(row)
-    all_dates = sorted(set(grouped.keys()) | set(note_dates))
-
-    html_parts = []
-    for date_str in all_dates:
-        current_date = datetime.strptime(date_str, '%Y-%m-%d')
-        work_meta = _get_schedule_work_status_meta(work_days_data.get(date_str) or {})
-        badge_class = f'work-status-tag {work_meta["class_name"]}'.strip() if work_meta['class_name'] else 'work-status-tag'
-        html_parts.append('<section class="mobile-day-group">')
-        html_parts.append('<div class="mobile-day-header">')
-        html_parts.append(f'<div class="mobile-day-date"><strong>{current_date.month}월 {current_date.day}일</strong><span>{weekdays[current_date.weekday()]}</span></div>')
-        html_parts.append(f'<span class="{escape(badge_class)}">{escape(work_meta["text"] or "미지정")}</span>')
-        html_parts.append('</div><div class="mobile-day-schedules">')
-        for note in special_notes_by_date.get(date_str) or []:
-            color_meta = _get_schedule_special_note_color_meta(note.get('note_color'))
-            html_parts.append(
-                f'<button type="button" class="mobile-special-note-card {escape(color_meta["class_name"])}" onclick="openSpecialNoteModalById({int(note.get("id") or 0)})">'
-            )
-            html_parts.append(f'<div class="mobile-special-note-label">{escape(color_meta["label"])}</div>')
-            html_parts.append(f'<div class="mobile-special-note-title">{escape(str(note.get("title") or ""))}</div>')
-            html_parts.append('</button>')
-        for schedule in grouped[date_str]:
-            is_completed = bool(schedule.get('is_completed')) or str(schedule.get('status') or '').strip() == '완료'
-            status_text = '완료' if is_completed else '예정'
-            status_class = 'done' if is_completed else 'planned'
-            line_text = str(schedule.get('line') or '').strip()
-            detail_url = f'/production/{int(schedule.get("production_id") or 0)}' if int(schedule.get('production_id') or 0) > 0 else f'/schedules/{date_str}'
-            html_parts.append(f'<div class="mobile-schedule-card{" done" if is_completed else ""}" data-detail-url="{escape(detail_url)}" onclick="window.location.href=\'{escape(detail_url)}\'">')
-            html_parts.append('<div class="mobile-schedule-top">')
-            html_parts.append(f'<div class="mobile-schedule-name">{escape(str(schedule.get("product_name") or ""))}')
-            entry_meta = _get_production_entry_mode_meta(schedule.get('entry_mode'))
-            if entry_meta['label']:
-                html_parts.append(
-                    f'<div class="req-muted" style="margin-top:0.2rem;color:#7c3aed;font-weight:800;">{escape(entry_meta["label"])}</div>'
-                )
-            if str(schedule.get('source') or '') == 'export':
-                label = str(schedule.get('export_container_label') or '').strip()
-                badge_text = f'수출 {label}' if label else '수출'
-                html_parts.append(f'<div class="req-muted" style="margin-top:0.2rem;color:#1d4ed8;font-weight:700;">{escape(badge_text)}</div>')
-            elif str(schedule.get('source') or '') == 'set_assembly':
-                html_parts.append('<div class="req-muted" style="margin-top:0.2rem;color:#15803d;font-weight:700;">세트 조립</div>')
-            html_parts.append('</div>')
-            html_parts.append(f'<span class="mobile-status-badge {status_class}">{status_text}</span>')
-            html_parts.append('</div><div class="mobile-schedule-meta">')
-            html_parts.append(f'<div class="mobile-meta-item"><span class="mobile-meta-label">날짜</span><span class="mobile-meta-value">{current_date.month}월 {current_date.day}일</span></div>')
-            html_parts.append(f'<div class="mobile-meta-item"><span class="mobile-meta-label">요일</span><span class="mobile-meta-value">{weekdays[current_date.weekday()]}</span></div>')
-            quantity_unit = escape(str(schedule.get('quantity_unit') or '박스'))
-            html_parts.append(f'<div class="mobile-meta-item"><span class="mobile-meta-label">계획수량</span><span class="mobile-meta-value">{_format_schedule_quantity(schedule.get("planned_boxes"))}{quantity_unit}</span></div>')
-            html_parts.append(f'<div class="mobile-meta-item"><span class="mobile-meta-label">실제수량</span><span class="mobile-meta-value">{(_format_schedule_quantity(schedule.get("actual_boxes")) + quantity_unit) if is_completed else "-"}</span></div>')
-            html_parts.append(f'<div class="mobile-meta-item"><span class="mobile-meta-label">라인</span><span class="mobile-meta-value">{escape("라인 " + line_text) if line_text else "-"}</span></div>')
-            html_parts.append(f'<div class="mobile-meta-item"><span class="mobile-meta-label">상태</span><span class="mobile-meta-value">{status_text}</span></div>')
-            html_parts.append('</div></div>')
-        html_parts.append('</div></section>')
-    return Markup(''.join(html_parts))
+def _calendar_data(year, month, rows, work_days):
+    by_date = {}
+    totals = {}
+    completed = 0
+    for row in rows:
+        by_date.setdefault(row['scheduled_date'], []).append(row)
+        unit = row['quantity_unit']
+        amounts = totals.setdefault(unit, [0, 0])
+        amounts[0] += float(row['planned_boxes'] or 0)
+        if row['is_completed']:
+            completed += 1
+            amounts[1] += float(row['actual_boxes'] or 0)
+    days = []
+    for day in calendar.Calendar(firstweekday=6).itermonthdays(year, month):
+        if not day:
+            days.append(None)
+            continue
+        key = date(year, month, day).isoformat()
+        work = work_days.get(key, {})
+        days.append(dict(day=day, date=key, work=_get_schedule_work_status_meta(work),
+                         caption=work.get('holiday_caption'), rows=by_date.get(key, [])))
+    plan, actual = totals.get('박스', (0, 0))
+    return dict(days=days, count=len(rows), completed=completed, totals=totals,
+                rate=f'{100 * actual / plan:.1f}%' if plan else '–',
+                today=today_local().isoformat(), format_qty=_format_schedule_quantity)
 
 
 def _normalize_line_values(raw_lines):
@@ -2266,6 +2104,7 @@ def _load_export_linked_rows(cursor, export_schedule_id):
             ps.export_container_no,
             ps.export_container_label,
             pr.id as linked_production_id,
+            pr.production_date,
             pr.actual_boxes,
             pr.status as production_status,
             pr.work_time,
@@ -4582,7 +4421,7 @@ def schedules():
     year = request.args.get('year', type=int)
     month = request.args.get('month', type=int)
     today = today_local()
-    if not year or not month:
+    if not year or not month or not 1 <= month <= 12 or not 1 <= year <= 9998:
         year = today.year
         month = today.month
 
@@ -4607,15 +4446,13 @@ def schedules():
             current_workplace=workplace,
             can_manage_schedule=False,
             schedules=[],
-            schedules_json='[]',
-            special_notes_json='[]',
+            calendar_rows=[],
+            calendar_notes=[],
             products=[],
             set_finished_products=[],
             products_json='[]',
             stats_products_json='[]',
-            work_days_json='{}',
-            initial_calendar_html=_build_schedule_initial_calendar_html(year, month, [], {}, {}),
-            initial_mobile_calendar_html=_build_schedule_initial_mobile_html(year, month, [], {}, {}),
+            cal=_calendar_data(year, month, [], {}),
             export_schedules=[],
             export_in_progress_schedules=[],
             export_active_schedules=[],
@@ -4719,7 +4556,7 @@ def schedules():
             }
             for row in cursor.fetchall()
         }
-        special_notes_list, special_notes_by_date = _load_schedule_special_notes(
+        special_notes_list = _load_schedule_special_notes(
             cursor,
             workplace,
             month_start.isoformat(),
@@ -4816,6 +4653,7 @@ def schedules():
         export_rows_view = []
         export_rows_json = []
         export_active_rows = []
+        today_export_boxes = {}
         for raw_export_row in export_schedule_rows:
             try:
                 export_row = dict(raw_export_row)
@@ -5026,6 +4864,7 @@ def schedules():
                     'container_box_quantities': container_box_quantities,
                     'has_custom_container_quantities': bool(export_row.get('container_box_quantities') and str(export_row.get('container_box_quantities')).strip()),
                     'po_numbers': [po_number_map.get(index, '') for index in range(1, container_count + 1)],
+                    'actual_dates': sorted({str(r.get('production_date') or r.get('scheduled_date') or '') for r in completed_rows}),
                     'daily_actuals': daily_actuals,
                     'excluded_dates': excluded_dates,
                     'excluded_date_count': len(excluded_dates),
@@ -5033,6 +4872,12 @@ def schedules():
                     'is_completed': is_completed,
                     'completed_date': completed_date,
                 }
+                # An existing completion can also match overlapping export periods.
+                # Count each production only once in today's output.
+                for record in completed_rows:
+                    pid = record.get('linked_production_id') or record.get('production_id')
+                    if pid and (record.get('production_date') or record.get('scheduled_date')) == today.isoformat():
+                        today_export_boxes[pid] = _get_production_export_box_total(record)
                 export_rows_view.append(export_view)
                 export_rows_json.append(
                     {
@@ -5428,14 +5273,7 @@ def schedules():
 
             work_info = work_days_data.get(scheduled_date) or {}
             raw_work_type = (work_info.get('type') or '').strip()
-            if raw_work_type == 'overtime':
-                work_type_text = '?붿뾽'
-            elif raw_work_type == 'extra':
-                work_type_text = '?밴렐'
-            elif raw_work_type == 'holiday':
-                work_type_text = '?대Т'
-            else:
-                work_type_text = '?쇰컲'
+            work_type_text = {'overtime': '잔업', 'extra': '특근', 'holiday': '휴무'}.get(raw_work_type, '일반')
             overtime_hours = work_info.get('overtime_hours')
             overtime_hours = float(overtime_hours or 0) if overtime_hours not in (None, '') else 0.0
 
@@ -5456,6 +5294,7 @@ def schedules():
                     'note': s['note'],
                     'line': s['line'] if s['line'] else '',
                     'production_id': s['linked_production_id'],
+                    'entry_label': _get_production_entry_mode_meta(s['entry_mode'])['label'],
                     'actual_boxes': s['prod_actual_boxes'],
                     'quantity_unit': _get_schedule_calendar_quantity_unit(view_row),
                     'set_schedule_id': s['set_schedule_id'] if 'set_schedule_id' in s.keys() else None,
@@ -5475,7 +5314,6 @@ def schedules():
                 s['id'] if s and 'id' in s.keys() else None,
                 workplace,
             )
-    schedules_json = json.dumps(schedules_list, ensure_ascii=False)
 
     # ?怨밸? ?怨쀬뵠?怨뺣즲 JSON??곗쨮 癰??(野??疫꿸퀡???
     products_list = []
@@ -5492,19 +5330,7 @@ def schedules():
     set_schedules_json = json.dumps(set_rows_json, ensure_ascii=False)
 
     # 域뱀눖龜???怨쀬뵠?怨뺣즲 JSON??곗쨮 癰??
-    work_days_json = json.dumps(work_days_data, ensure_ascii=False)
-    special_notes_json = json.dumps(special_notes_list, ensure_ascii=False)
     export_schedules_json = json.dumps(export_rows_json, ensure_ascii=False)
-    initial_calendar_html = _build_schedule_initial_calendar_html(year, month, schedules_list, work_days_data, special_notes_by_date)
-    initial_mobile_calendar_html = _build_schedule_initial_mobile_html(year, month, schedules_list, work_days_data, special_notes_by_date)
-    has_sunday_schedule = False
-    for schedule in schedules_list:
-        try:
-            if datetime.strptime(str(schedule.get('scheduled_date') or ''), '%Y-%m-%d').weekday() == 6:
-                has_sunday_schedule = True
-                break
-        except (TypeError, ValueError):
-            continue
     can_manage_schedule = _has_schedule_admin_permission(workplace=workplace, user=session.get('user'))
     return render_template(
         'schedules.html',
@@ -5512,16 +5338,14 @@ def schedules():
         current_workplace=workplace,
         can_manage_schedule=can_manage_schedule,
         schedules=schedules_view,
-        schedules_json=schedules_json,
-        special_notes_json=special_notes_json,
+        calendar_rows=schedules_list,
+        calendar_notes=special_notes_list,
         products=products,
         set_finished_products=set_finished_products,
         products_json=products_json,
         stats_products_json=stats_products_json,
-        work_days_json=work_days_json,
-        initial_calendar_html=initial_calendar_html,
-        initial_mobile_calendar_html=initial_mobile_calendar_html,
-        has_sunday_schedule=has_sunday_schedule,
+        cal=_calendar_data(year, month, schedules_list, work_days_data),
+        today_export_total=sum(today_export_boxes.values()),
         export_schedules=export_rows_view,
         export_in_progress_schedules=export_in_progress_rows,
         export_active_schedules=export_active_rows,
@@ -5897,11 +5721,11 @@ def schedule_requirements_data():
                 is_base = category in ('기름', '소금')
                 target_summary = summary_base if is_base else summary_sub
                 target_product = product_detail[pid]['base_map'] if is_base else product_detail[pid]['sub_map']
-                _upsert_item(target_summary, code or name, code, name, row.get('material_unit') or 'EA', stock, need_qty)
-                _upsert_item(target_product, code or name, code, name, row.get('material_unit') or 'EA', stock, need_qty)
+                _upsert_item(target_summary, mid, code, name, row.get('material_unit') or 'EA', stock, need_qty)
+                _upsert_item(target_product, mid, code, name, row.get('material_unit') or 'EA', stock, need_qty)
                 if not is_base:
                     sub_key = _normalize_sub_category(category)
-                    _upsert_item(summary_sub_groups[sub_key], code or name, code, name, row.get('material_unit') or 'EA', stock, need_qty)
+                    _upsert_item(summary_sub_groups[sub_key], mid, code, name, row.get('material_unit') or 'EA', stock, need_qty)
 
         def _to_sorted_list(data_map):
             rows = []
@@ -6028,6 +5852,7 @@ def schedule_material_capacity_bom():
         cursor.execute(
             '''
             SELECT
+                b.product_id,
                 b.raw_material_id,
                 b.material_id,
                 COALESCE(p.sok_per_box, b.quantity_per_box, 0) AS raw_qty_per_box,
@@ -6188,10 +6013,9 @@ def schedule_material_capacity_bom():
 @role_required('production', 'purchase')
 def schedule_requirements_auto_purchase():
     """??? ?? ?? ???? ?? ?? ???? ????."""
-    payload = request.get_json(silent=True) or {}
-    workplace = (payload.get('workplace') or request.form.get('workplace') or get_workplace() or '').strip()
+    workplace = get_workplace()
     try:
-        with db_transaction() as conn:
+        with db_transaction(mode='IMMEDIATE') as conn:
             cursor = conn.cursor()
             cursor.execute(
             '''
@@ -6203,172 +6027,172 @@ def schedule_requirements_auto_purchase():
             )
             product_box_map = _build_material_requirement_product_box_map(cursor.fetchall())
 
-        if not product_box_map:
-            return jsonify({
-                'ok': True,
-                'created_count': 0,
-                'issue_created_count': 0,
-                'purchase_created_count': 0,
-                'skipped_count': 0,
-                'message': '?? ???? ????.',
-            })
+            if not product_box_map:
+                return jsonify({
+                    'ok': True,
+                    'created_count': 0,
+                    'issue_created_count': 0,
+                    'purchase_created_count': 0,
+                    'skipped_count': 0,
+                    'message': '?? ???? ????.',
+                })
 
-        product_ids = list(product_box_map.keys())
-        placeholders = ','.join(['?'] * len(product_ids))
-        cursor.execute(
-            f'''
-            SELECT
-                b.product_id,
-                b.material_id,
-                COALESCE(b.quantity_per_box, 0) as quantity_per_box,
-                m.code as material_code,
-                m.name as material_name,
-                COALESCE(m.unit, '') as unit,
-                COALESCE(m.category, '') as material_category,
-                COALESCE(p.selected_silica_material_id, 0) as selected_silica_material_id,
-                COALESCE(p.selected_pouch_material_id, 0) as selected_pouch_material_id
-            FROM bom b
-            JOIN products p ON p.id = b.product_id
-            JOIN materials m ON m.id = b.material_id
-            WHERE b.product_id IN ({placeholders})
-              AND b.material_id IS NOT NULL
-            ''',
-            product_ids,
-        )
-        bom_rows = _filter_selected_variant_bom_rows(cursor.fetchall())
-
-        material_ids = sorted({int(row.get('material_id') or 0) for row in bom_rows if int(row.get('material_id') or 0) > 0})
-        workplace_stock_map = {}
-        if material_ids:
-            workplace_location = cursor.execute(
-                '''
-                SELECT id
-                FROM inv_locations
-                WHERE name = ? OR workplace_code = ?
-                ORDER BY CASE WHEN name = ? THEN 0 ELSE 1 END, id
-                LIMIT 1
+            product_ids = list(product_box_map.keys())
+            placeholders = ','.join(['?'] * len(product_ids))
+            cursor.execute(
+                f'''
+                SELECT
+                    b.product_id,
+                    b.material_id,
+                    COALESCE(b.quantity_per_box, 0) as quantity_per_box,
+                    m.code as material_code,
+                    m.name as material_name,
+                    COALESCE(m.unit, '') as unit,
+                    COALESCE(m.category, '') as material_category,
+                    COALESCE(p.selected_silica_material_id, 0) as selected_silica_material_id,
+                    COALESCE(p.selected_pouch_material_id, 0) as selected_pouch_material_id
+                FROM bom b
+                JOIN products p ON p.id = b.product_id
+                JOIN materials m ON m.id = b.material_id
+                WHERE b.product_id IN ({placeholders})
+                  AND b.material_id IS NOT NULL
                 ''',
-                (workplace, workplace, workplace),
-            ).fetchone()
-            if workplace_location:
-                material_placeholders = ','.join(['?'] * len(material_ids))
-                cursor.execute(
-                    f'''
-                    SELECT ml.material_id, COALESCE(SUM(b.qty), 0) as qty
-                    FROM inv_material_lot_balances b
-                    JOIN material_lots ml ON ml.id = b.material_lot_id
-                    WHERE b.location_id = ?
-                      AND ml.material_id IN ({material_placeholders})
-                      AND COALESCE(ml.is_disposed, 0) = 0
-                    GROUP BY ml.material_id
+                product_ids,
+            )
+            bom_rows = _filter_selected_variant_bom_rows(cursor.fetchall())
+
+            material_ids = sorted({int(row.get('material_id') or 0) for row in bom_rows if int(row.get('material_id') or 0) > 0})
+            workplace_stock_map = {}
+            if material_ids:
+                workplace_location = cursor.execute(
+                    '''
+                    SELECT id
+                    FROM inv_locations
+                    WHERE name = ? OR workplace_code = ?
+                    ORDER BY CASE WHEN name = ? THEN 0 ELSE 1 END, id
+                    LIMIT 1
                     ''',
-                    [int(workplace_location['id']), *material_ids],
+                    (workplace, workplace, workplace),
+                ).fetchone()
+                if workplace_location:
+                    material_placeholders = ','.join(['?'] * len(material_ids))
+                    cursor.execute(
+                        f'''
+                        SELECT ml.material_id, COALESCE(SUM(b.qty), 0) as qty
+                        FROM inv_material_lot_balances b
+                        JOIN material_lots ml ON ml.id = b.material_lot_id
+                        WHERE b.location_id = ?
+                          AND ml.material_id IN ({material_placeholders})
+                          AND COALESCE(ml.is_disposed, 0) = 0
+                        GROUP BY ml.material_id
+                        ''',
+                        [int(workplace_location['id']), *material_ids],
+                    )
+                    workplace_stock_map = {int(r['material_id']): float(r['qty'] or 0) for r in cursor.fetchall()}
+
+            req_map = {}
+            for row in bom_rows:
+                pid = int(row.get('product_id') or 0)
+                mid = int(row.get('material_id') or 0)
+                if pid <= 0 or mid <= 0:
+                    continue
+                boxes = float(product_box_map.get(pid) or 0)
+                qty_per_box = float(row.get('quantity_per_box') or 0)
+                if boxes <= 0 or qty_per_box <= 0:
+                    continue
+                need_qty = boxes * qty_per_box
+                if mid not in req_map:
+                    req_map[mid] = {
+                        'material_id': mid,
+                        'code': (row.get('material_code') or f'M{mid:05d}'),
+                        'name': row.get('material_name') or f'??? {mid}',
+                        'unit': row.get('unit') or '',
+                        'required': 0.0,
+                    }
+                req_map[mid]['required'] += need_qty
+
+            req_user = session.get('user', {}).get('name') or session.get('user', {}).get('username') or 'system'
+            req_username = session.get('user', {}).get('username')
+            issue_created = []
+            skipped = []
+
+            for item in req_map.values():
+                mid = int(item['material_id'])
+                code = item['code']
+                unit = item.get('unit') or ''
+                required = float(item.get('required') or 0)
+                workplace_stock = float(workplace_stock_map.get(mid, 0.0))
+                shortage = round(required - workplace_stock, 2)
+                if shortage <= 0:
+                    continue
+
+                cursor.execute(
+                    '''
+                    SELECT id
+                    FROM logistics_issue_requests
+                    WHERE material_id = ?
+                      AND requester_workplace = ?
+                      AND COALESCE(request_type, 'ISSUE') = 'ISSUE'
+                      AND status = ?
+                    LIMIT 1
+                    ''',
+                    (mid, workplace, '요청'),
                 )
-                workplace_stock_map = {int(r['material_id']): float(r['qty'] or 0) for r in cursor.fetchall()}
+                existing_issue = cursor.fetchone()
+                if existing_issue:
+                    skipped.append({'type': 'issue', 'material_id': mid, 'code': code, 'name': item['name']})
+                    continue
 
-        req_map = {}
-        for row in bom_rows:
-            pid = int(row.get('product_id') or 0)
-            mid = int(row.get('material_id') or 0)
-            if pid <= 0 or mid <= 0:
-                continue
-            boxes = float(product_box_map.get(pid) or 0)
-            qty_per_box = float(row.get('quantity_per_box') or 0)
-            if boxes <= 0 or qty_per_box <= 0:
-                continue
-            need_qty = boxes * qty_per_box
-            if mid not in req_map:
-                req_map[mid] = {
+                issue_qty = shortage
+                issue_note = "[자동 불출 등록]"
+                cursor.execute(
+                    '''
+                    INSERT INTO logistics_issue_requests
+                    (material_id, material_code, material_name, unit, requester_workplace, requested_quantity, request_type, status, note, requested_by, requester_username)
+                    VALUES (?, ?, ?, ?, ?, ?, 'ISSUE', '요청', ?, ?, ?)
+                    ''',
+                    (mid, code, item['name'], unit, workplace, issue_qty, issue_note, req_user, req_username),
+                )
+                issue_id = cursor.lastrowid
+                audit_log(
+                    conn,
+                    'create',
+                    'logistics_issue_request',
+                    issue_id,
+                    {
+                        'material_id': mid,
+                        'material_code': code,
+                        'material_name': item['name'],
+                        'requester_workplace': workplace,
+                        'requested_quantity': issue_qty,
+                        'request_type': 'ISSUE',
+                        'note': issue_note,
+                        'requested_by': req_user,
+                        'requester_username': req_username,
+                        'source': 'schedule_requirements_auto_purchase',
+                    },
+                )
+                issue_created.append({
+                    'request_id': issue_id,
                     'material_id': mid,
-                    'code': (row.get('material_code') or f'M{mid:05d}'),
-                    'name': row.get('material_name') or f'??? {mid}',
-                    'unit': row.get('unit') or '',
-                    'required': 0.0,
-                }
-            req_map[mid]['required'] += need_qty
+                    'code': code,
+                    'name': item['name'],
+                    'requested_qty': issue_qty,
+                    'unit': unit,
+                })
 
-        req_user = session.get('user', {}).get('name') or session.get('user', {}).get('username') or 'system'
-        req_username = session.get('user', {}).get('username')
-        issue_created = []
-        skipped = []
-
-        for item in req_map.values():
-            mid = int(item['material_id'])
-            code = item['code']
-            unit = item.get('unit') or ''
-            required = float(item.get('required') or 0)
-            workplace_stock = float(workplace_stock_map.get(mid, 0.0))
-            shortage = required - workplace_stock
-            if shortage <= 0:
-                continue
-
-            cursor.execute(
-                '''
-                SELECT id
-                FROM logistics_issue_requests
-                WHERE material_id = ?
-                  AND requester_workplace = ?
-                  AND COALESCE(request_type, 'ISSUE') = 'ISSUE'
-                  AND status = '?붿껌'
-                LIMIT 1
-                ''',
-                (mid, workplace),
-            )
-            existing_issue = cursor.fetchone()
-            if existing_issue:
-                skipped.append({'type': 'issue', 'material_id': mid, 'code': code, 'name': item['name']})
-                continue
-
-            issue_qty = round(shortage, 2)
-            issue_note = "[자동 불출 등록]"
-            cursor.execute(
-                '''
-                INSERT INTO logistics_issue_requests
-                (material_id, material_code, material_name, unit, requester_workplace, requested_quantity, request_type, note, requested_by, requester_username)
-                VALUES (?, ?, ?, ?, ?, ?, 'ISSUE', ?, ?, ?)
-                ''',
-                (mid, code, item['name'], unit, workplace, issue_qty, issue_note, req_user, req_username),
-            )
-            issue_id = cursor.lastrowid
-            audit_log(
-                conn,
-                'create',
-                'logistics_issue_request',
-                issue_id,
+            return jsonify(
                 {
-                    'material_id': mid,
-                    'material_code': code,
-                    'material_name': item['name'],
-                    'requester_workplace': workplace,
-                    'requested_quantity': issue_qty,
-                    'request_type': 'ISSUE',
-                    'note': issue_note,
-                    'requested_by': req_user,
-                    'requester_username': req_username,
-                    'source': 'schedule_requirements_auto_purchase',
-                },
+                    'ok': True,
+                    'created_count': len(issue_created),
+                    'issue_created_count': len(issue_created),
+                    'purchase_created_count': 0,
+                    'skipped_count': len(skipped),
+                    'issue_created': issue_created,
+                    'purchase_created': [],
+                    'skipped': skipped,
+                }
             )
-            issue_created.append({
-                'request_id': issue_id,
-                'material_id': mid,
-                'code': code,
-                'name': item['name'],
-                'requested_qty': issue_qty,
-                'unit': unit,
-            })
-
-        return jsonify(
-            {
-                'ok': True,
-                'created_count': len(issue_created),
-                'issue_created_count': len(issue_created),
-                'purchase_created_count': 0,
-                'skipped_count': len(skipped),
-                'issue_created': issue_created,
-                'purchase_created': [],
-                'skipped': skipped,
-            }
-        )
     except Exception as e:
         return jsonify({'ok': False, 'message': str(e)}), 500
 
@@ -7932,21 +7756,13 @@ def open_set_assembly(set_schedule_id):
 @bp.route('/work-days')
 @admin_required
 def work_days():
-    """Auto-generated docstring."""
-    year = request.args.get('year', type=int)
-    month = request.args.get('month', type=int)
-
-    # 疫꿸퀡??첎? ??苡???
     today = today_local()
-    if not year or not month:
-        year = today.year
-        month = today.month
-
+    year = request.args.get('year', type=int) or today.year
+    month = request.args.get('month', type=int) or today.month
+    if not (2 <= year <= 9998 and 1 <= month <= 12):
+        return redirect(url_for('production.work_days'))
     month_start = date(year, month, 1)
-    if month == 12:
-        month_end = date(year + 1, 1, 1) - timedelta(days=1)
-    else:
-        month_end = date(year, month + 1, 1) - timedelta(days=1)
+    month_end = date(year, month, calendar.monthrange(year, month)[1])
     with db_connection() as conn:
         cursor = conn.cursor()
         _ensure_auto_work_days_for_month(conn, cursor, year, month)
@@ -7960,81 +7776,31 @@ def work_days():
         )
         work_days_data = {row['date']: row for row in cursor.fetchall()}
 
-    # 筌?꼶?????밴쉐
-    from calendar import monthrange
-
-    first_weekday = month_start.weekday()
-    if first_weekday == 6:  # ??깆뒄??
-        first_weekday = 0
-    else:
-        first_weekday += 1
-
-    days_in_month = monthrange(year, month)[1]
-
+    first = month_start - timedelta(days=(month_start.weekday() + 1) % 7)
     calendar_days = []
-
-    # ??곸읈 ???醫롮? 筌?쑴??묾?
-    if first_weekday > 0:
-        prev_month = month - 1 if month > 1 else 12
-        prev_year = year if month > 1 else year - 1
-        prev_days_in_month = monthrange(prev_year, prev_month)[1]
-        for i in range(first_weekday):
-            day_num = prev_days_in_month - first_weekday + i + 1
-            calendar_days.append(
-                {
-                    'day': day_num,
-                    'date': date(prev_year, prev_month, day_num).isoformat(),
-                    'current_month': False,
-                    'type': None,
-                    'overtime_hours': 0,
-                    'note': '',
-                }
-            )
-
-    # ?袁⑹삺 ???醫롮?
-    for day in range(1, days_in_month + 1):
-        day_date = date(year, month, day).isoformat()
-        work_day = work_days_data.get(day_date)
-        calendar_days.append(
-            {
-                'day': day,
-                'date': day_date,
-                'current_month': True,
-                'type': work_day['type'] if work_day else None,
-                'overtime_hours': work_day['overtime_hours'] if work_day else 0,
-                'note': work_day['note'] if work_day else '',
-                'holiday_caption': _get_holiday_caption(datetime.strptime(day_date, '%Y-%m-%d').date(), work_day['type']) if work_day else '',
-            }
-        )
-
-    # ??쇱벉 ???醫롮? 筌?쑴??묾?
-    remaining = 42 - len(calendar_days)  # 6雅?= 42燁?
-    next_month = month + 1 if month < 12 else 1
-    next_year = year if month < 12 else year + 1
-    for day in range(1, remaining + 1):
-        calendar_days.append(
-            {
-                'day': day,
-                'date': date(next_year, next_month, day).isoformat(),
-                'current_month': False,
-                'type': None,
-                'overtime_hours': 0,
-                'note': '',
-            }
-        )
-
-    # ?????④쑴沅?
-    excluded_work_types = {'holiday', 'overtime', 'extra'}
-    stats = {
-        'work': sum(
-            1
-            for d in calendar_days
-            if d.get('current_month') and (d.get('type') or '').strip() not in excluded_work_types
-        ),
-        'holiday': sum(1 for d in work_days_data.values() if d['type'] == 'holiday'),
-        'overtime': sum(1 for d in work_days_data.values() if d['type'] == 'overtime'),
-        'extra': sum(1 for d in work_days_data.values() if d['type'] == 'extra'),
-    }
+    stats = dict.fromkeys(('work', 'holiday', 'extra', 'overtime'), 0)
+    hours = {'extra': 0.0, 'overtime': 0.0}
+    for offset in range(42):
+        current = first + timedelta(days=offset)
+        key = current.isoformat()
+        row = work_days_data.get(key)
+        kind = row['type'] if row and row['type'] in stats else 'work'
+        try:
+            duration = float(row['overtime_hours'] or 0) if row and kind in hours else 0
+        except (TypeError, ValueError):
+            duration = 0
+        if not math.isfinite(duration) or duration < 0:
+            duration = 0
+        if current.month == month:
+            stats[kind] += 1
+            if kind in hours:
+                hours[kind] += duration
+        calendar_days.append({
+            'day': current.day, 'date': key, 'current_month': current.month == month,
+            'type': kind, 'overtime_hours': duration, 'note': row['note'] if row else '',
+            'holiday_caption': _get_holiday_caption(current, kind),
+            'registered': bool(row), 'today': current == today,
+        })
 
     return render_template(
         'work_days.html',
@@ -8043,157 +7809,99 @@ def work_days():
         month=month,
         calendar_days=calendar_days,
         stats=stats,
+        hours=hours,
+        can_manage_schedule=_has_schedule_admin_permission(workplace=get_workplace(), user=session.get('user')),
     )
+
+
+def _work_day_hours(kind):
+    if kind in ('work', 'holiday'):
+        return 0
+    if kind not in ('extra', 'overtime'):
+        raise ValueError('근무 구분을 선택해 주세요.')
+    try:
+        hours = float(request.form.get('overtime_hours') or 0)
+    except ValueError:
+        raise ValueError('시간을 숫자로 입력해 주세요.') from None
+    if not math.isfinite(hours) or hours < 0 or (kind == 'overtime' and hours == 0):
+        raise ValueError('잔업은 0보다 크게, 특근 초과 시간은 0 이상으로 입력해 주세요.')
+    return hours
+
+
+def _apply_work_days(*, batch=False, restore=False):
+    raw_dates = request.form.getlist('dates') if batch else [request.form.get('date', '')]
+    if not raw_dates:
+        return jsonify(ok=False, message='변경할 날짜를 선택해 주세요.'), 400
+    try:
+        dates = sorted({date.fromisoformat(value) for value in raw_dates})
+    except ValueError:
+        return jsonify(ok=False, message='날짜 형식이 올바르지 않습니다.'), 400
+    kind = None if restore else request.form.get('type')
+    note = request.form.get('note', '')
+    try:
+        hours = 0 if restore else _work_day_hours(kind)
+    except ValueError as error:
+        return jsonify(ok=False, message=str(error)), 400
+
+    try:
+        with db_transaction() as conn:
+            cursor = conn.cursor()
+            for day in dates:
+                key = day.isoformat()
+                details = {'date': key}
+                if restore:
+                    cursor.execute('DELETE FROM work_days WHERE date = ?', (key,))
+                    action = 'delete'
+                    # Restore automatic holidays before rebuilding production plans.
+                    _ensure_auto_work_days_for_month(conn, cursor, day.year, day.month)
+                else:
+                    details.update(type=kind, overtime_hours=hours, note=note)
+                    cursor.execute(
+                        'UPDATE work_days SET type=?, overtime_hours=?, note=? WHERE date=?',
+                        (kind, hours, note, key),
+                    )
+                    action = 'update'
+                    if not cursor.rowcount:
+                        cursor.execute(
+                            'INSERT INTO work_days (date, type, overtime_hours, note) VALUES (?, ?, ?, ?)',
+                            (key, kind, hours, note),
+                        )
+                        action = 'create'
+                audit_log(conn, action, 'work_day', None, details)
+
+            # Rebuild against the complete selection, after all changes have been applied.
+            for day in dates:
+                key = day.isoformat()
+                result = _resync_schedules_for_work_day_change(conn, cursor, key)
+                details = {'date': key, 'sync_result': result}
+                details.update({'deleted': True} if restore else {'type': kind})
+                audit_log(conn, 'resync', 'work_day_schedule_sync', None, details)
+    except ValueError:
+        logger.warning('Work day schedule conflict: %s', dates, exc_info=True)
+        return jsonify(ok=False, message='변경을 저장하지 못했습니다. 수출·세트 일정에 남은 생산량을 배정할 근무일이 있는지 확인해 주세요.'), 409
+
+    target = url_for('production.work_days', year=dates[0].year, month=dates[0].month)
+    if batch or request.accept_mimetypes.best == 'application/json':
+        return jsonify(ok=True, count=len(dates), redirect_url=target)
+    return redirect(target)
 
 
 @bp.route('/work-days/manage', methods=['POST'])
 @admin_required
 def manage_work_day():
-    """Auto-generated docstring."""
-    work_date = request.form.get('date')
-    work_type = request.form.get('type')
-    overtime_hours = request.form.get('overtime_hours') or 0
-    note = request.form.get('note', '')
-
-    with db_transaction() as conn:
-        cursor = conn.cursor()
-        cursor.execute('SELECT id FROM work_days WHERE date = ?', (work_date,))
-        existing = cursor.fetchone()
-
-        if existing:
-            cursor.execute(
-                '''
-                UPDATE work_days
-                SET type = ?, overtime_hours = ?, note = ?
-                WHERE date = ?
-            ''',
-                (work_type, overtime_hours, note, work_date),
-            )
-            audit_log(
-                conn,
-                'update',
-                'work_day',
-                None,
-                {'date': work_date, 'type': work_type, 'overtime_hours': overtime_hours, 'note': note},
-            )
-        else:
-            cursor.execute(
-                '''
-                INSERT INTO work_days (date, type, overtime_hours, note)
-                VALUES (?, ?, ?, ?)
-            ''',
-                (work_date, work_type, overtime_hours, note),
-            )
-            audit_log(
-                conn,
-                'create',
-                'work_day',
-                None,
-                {'date': work_date, 'type': work_type, 'overtime_hours': overtime_hours, 'note': note},
-            )
-        sync_result = _resync_schedules_for_work_day_change(conn, cursor, work_date)
-        audit_log(
-            conn,
-            'resync',
-            'work_day_schedule_sync',
-            None,
-            {'date': work_date, 'type': work_type, 'sync_result': sync_result},
-        )
-
-    # ?????醫롮????怨쀬뜞嚥??귐됰뼄?????
-    work_date_obj = datetime.strptime(work_date, '%Y-%m-%d').date()
-    return redirect(url_for('production.work_days', year=work_date_obj.year, month=work_date_obj.month))
+    return _apply_work_days()
 
 
 @bp.route('/work-days/manage-batch', methods=['POST'])
 @admin_required
 def manage_work_days_batch():
-    """Apply one work-day setting to every selected date atomically."""
-    work_dates = sorted(set(request.form.getlist('dates')))
-    work_type = request.form.get('type')
-    overtime_hours = request.form.get('overtime_hours') or 0
-    note = request.form.get('note', '')
-
-    if not work_dates:
-        return jsonify({'ok': False, 'message': '선택된 날짜가 없습니다.'}), 400
-
-    try:
-        parsed_dates = [datetime.strptime(work_date, '%Y-%m-%d').date() for work_date in work_dates]
-    except (TypeError, ValueError):
-        return jsonify({'ok': False, 'message': '날짜 형식이 올바르지 않습니다.'}), 400
-
-    with db_transaction() as conn:
-        cursor = conn.cursor()
-        for work_date in work_dates:
-            cursor.execute('SELECT id FROM work_days WHERE date = ?', (work_date,))
-            existing = cursor.fetchone()
-            if existing:
-                cursor.execute(
-                    '''
-                    UPDATE work_days
-                    SET type = ?, overtime_hours = ?, note = ?
-                    WHERE date = ?
-                    ''',
-                    (work_type, overtime_hours, note, work_date),
-                )
-                audit_action = 'update'
-            else:
-                cursor.execute(
-                    '''
-                    INSERT INTO work_days (date, type, overtime_hours, note)
-                    VALUES (?, ?, ?, ?)
-                    ''',
-                    (work_date, work_type, overtime_hours, note),
-                )
-                audit_action = 'create'
-
-            audit_log(
-                conn,
-                audit_action,
-                'work_day',
-                None,
-                {'date': work_date, 'type': work_type, 'overtime_hours': overtime_hours, 'note': note},
-            )
-            sync_result = _resync_schedules_for_work_day_change(conn, cursor, work_date)
-            audit_log(
-                conn,
-                'resync',
-                'work_day_schedule_sync',
-                None,
-                {'date': work_date, 'type': work_type, 'sync_result': sync_result},
-            )
-
-    first_date = parsed_dates[0]
-    return jsonify(
-        {
-            'ok': True,
-            'count': len(work_dates),
-            'redirect_url': url_for('production.work_days', year=first_date.year, month=first_date.month),
-        }
-    )
+    return _apply_work_days(batch=True)
 
 
 @bp.route('/work-days/delete', methods=['POST'])
 @admin_required
 def delete_work_day():
-    """Auto-generated docstring."""
-    work_date = request.form.get('date')
-    with db_transaction() as conn:
-        cursor = conn.cursor()
-        cursor.execute('DELETE FROM work_days WHERE date = ?', (work_date,))
-        audit_log(conn, 'delete', 'work_day', None, {'date': work_date})
-        sync_result = _resync_schedules_for_work_day_change(conn, cursor, work_date)
-        audit_log(
-            conn,
-            'resync',
-            'work_day_schedule_sync',
-            None,
-            {'date': work_date, 'deleted': True, 'sync_result': sync_result},
-        )
-
-    # ?????醫롮????怨쀬뜞嚥??귐됰뼄?????
-    work_date_obj = datetime.strptime(work_date, '%Y-%m-%d').date()
-    return redirect(url_for('production.work_days', year=work_date_obj.year, month=work_date_obj.month))
+    return _apply_work_days(restore=True)
 
 
 @bp.route('/production')
