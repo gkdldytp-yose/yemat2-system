@@ -3,6 +3,7 @@ import json
 from datetime import datetime, date, timedelta
 
 from core import (
+    now_local,
     SHARED_WORKPLACE,
     build_session_user,
     db_connection,
@@ -397,6 +398,10 @@ def delete_dashboard_todo(todo_id):
 @login_required
 def index():
     """대시보드"""
+    view = request.args.get('dashboard_ui')
+    if view in ('classic', 'overview'):
+        session['dashboard_ui'] = view
+    classic = session.get('dashboard_ui') == 'classic'
     workplace = get_workplace()
     todo_username = (session.get('user') or {}).get('username') or ''
     conn = get_db()
@@ -428,15 +433,24 @@ def index():
         # 재고가 0이라는 사실만으로는 부족 수량이 0인 항목이 알림에 표시될 수 있다.
         return []
 
-    # 금주 생산 스케줄
+    # 오늘부터 7일 후까지와 지난 30일의 미완료 일정
     today = today_local()
     week_end = today + timedelta(days=7)
     schedule_window_start = today - timedelta(days=30)
     cursor.execute('''
         SELECT ps.id, ps.scheduled_date, ps.planned_boxes, ps.status, ps.note,
-               p.name as product_name
+               p.name AS product_name, ps.line,
+               COALESCE(pr.id, (
+                   SELECT MIN(linked.id) FROM productions linked
+                   WHERE linked.schedule_id = ps.id AND linked.workplace = ps.workplace
+                     AND linked.product_id = ps.product_id
+                   HAVING COUNT(*) = 1
+               )) AS production_id
         FROM production_schedules ps
         LEFT JOIN products p ON ps.product_id = p.id
+        LEFT JOIN productions pr ON pr.id = ps.production_id
+          AND pr.workplace = ps.workplace AND pr.product_id = ps.product_id
+          AND (COALESCE(pr.schedule_id, 0) = 0 OR pr.schedule_id = ps.id)
         WHERE ps.scheduled_date BETWEEN ? AND ? AND ps.workplace = ?
         ORDER BY ps.scheduled_date
     ''', (schedule_window_start.isoformat(), week_end.isoformat(), workplace))
@@ -451,7 +465,7 @@ def index():
         schedule['display_status'] = normalized_status
         schedules.append(schedule)
 
-    # 금주 예정 생산 일정 기준 원초/부자재 부족
+    # 전체 예정·진행 중 일정의 BOM 기준 부족량
     cursor.execute(
         '''
         SELECT ps.product_id, ps.planned_boxes, ps.status
@@ -662,36 +676,41 @@ def index():
         raw_shortages = _load_fallback_raw_shortages()
 
     # 최근 생산 통계
-    days_ago_30 = today - timedelta(days=30)
+    month_start = today.replace(day=1)
+    monthly = cursor.execute("""
+        SELECT COUNT(*) AS count, COALESCE(SUM(actual_boxes), 0) AS boxes
+        FROM productions
+        WHERE workplace = ? AND status = '완료' AND production_date >= ? AND production_date < ?
+    """, (workplace, month_start.isoformat(), (today + timedelta(days=1)).isoformat())).fetchone()
+    days_ago_30 = today - timedelta(days=29)
     cursor.execute('''
         SELECT p.name, SUM(pr.actual_boxes) as total_boxes, COUNT(*) as production_count
         FROM productions pr
         LEFT JOIN products p ON pr.product_id = p.id
-        WHERE pr.production_date >= ? AND pr.status = '완료' AND pr.workplace = ?
+        WHERE pr.production_date >= ? AND pr.production_date < ? AND pr.status = '완료' AND pr.workplace = ?
         GROUP BY pr.product_id
         ORDER BY total_boxes DESC
         LIMIT 5
-    ''', (days_ago_30.isoformat(), workplace))
+    ''', (days_ago_30.isoformat(), (today + timedelta(days=1)).isoformat(), workplace))
     production_stats = cursor.fetchall()
 
     # 진행 중 불출 요청
     cursor.execute('''
         SELECT
-            lir.id,
+            lir.id, lir.material_id,
             lir.status,
             lir.requested_quantity,
             lir.requested_at,
             lir.note,
             lir.requester_workplace,
-            m.name as material_name,
-            m.unit as material_unit
+            COALESCE(m.name, lir.material_name) as material_name,
+            COALESCE(m.unit, lir.unit) as material_unit
         FROM logistics_issue_requests lir
-        JOIN materials m ON lir.material_id = m.id
-        WHERE lir.request_type = 'ISSUE'
+        LEFT JOIN materials m ON lir.material_id = m.id
+        WHERE COALESCE(lir.request_type, 'ISSUE') = 'ISSUE'
           AND lir.status = '요청'
           AND lir.requester_workplace = ?
         ORDER BY lir.requested_at DESC, lir.id DESC
-        LIMIT 5
     ''', (workplace,))
     pending_issues = cursor.fetchall()
 
@@ -759,7 +778,10 @@ def index():
 
     conn.close()
 
-    return render_template('dashboard.html',
+    return render_template('dashboard.html' if classic else 'dashboard_overview.html',
+                         monthly=monthly,
+                         end_date=week_end,
+                         pending_ids={r['material_id'] for r in pending_issues},
                          user=session['user'],
                          workplace=workplace,
                          has_planned_shortage_basis=has_planned_shortage_basis,
@@ -776,7 +798,7 @@ def index():
                           info_needed_dashboard_todos=info_needed_dashboard_todos,
                           due_soon_dashboard_todos=due_soon_dashboard_todos,
                          overdue_dashboard_todos=overdue_dashboard_todos,
-                          today=today)
+                          updated_at=now_local().strftime("%H:%M"), today=today)
 
 
 @bp.route('/today-work')

@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
 {% block title %}{{ date }} 생산 스케줄{% endblock %}
 
@@ -71,7 +71,7 @@
             
             <div class="form-group" style="margin-bottom: 1.5rem;">
                 <label>생산 라인 * (중복 선택 가능)</label>
-                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin-top: 0.5rem;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr)); gap: 0.5rem; margin-top: 0.5rem;">
                     {% for line in range(1, 13) %}
                     <label style="display: flex; align-items: center; padding: 0.5rem; border: 2px solid #dee2e6; border-radius: 4px; cursor: pointer; background: white;">
                         <input type="checkbox" name="production_lines" value="{{ line }}" 
@@ -133,7 +133,7 @@
                         <td style="padding: 1rem; text-align: center;">
                             <form method="POST" action="{{ url_for('production.delete_schedule', schedule_id=schedule.id) }}" 
                                   onsubmit="return confirm('정말 삭제하시겠습니까?');" style="display: inline;">
-                                <button type="submit" style="background: #e74c3c; color: white; border: none; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-weight: 600;">
+                                <button type="submit" style="white-space: nowrap; background: #be3430; color: white; border: none; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-weight: 600;">
                                     🗑️ 삭제
                                 </button>
                             </form>

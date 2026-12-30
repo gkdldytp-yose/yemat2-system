@@ -472,6 +472,10 @@ def _build_spec_sheet_name(product_id, original_name):
 def products():
     """?곹뭹 紐⑸줉"""
     workplace = get_workplace()
+    view = request.args.get('product_ui')
+    if view in ('classic', 'catalog'):
+        session['product_ui'] = view
+    classic = session.get('product_ui') == 'classic'
     category = request.args.get('category', '')
     search_keyword = request.args.get('search', '').strip()
     with db_connection() as conn:
@@ -483,11 +487,11 @@ def products():
         '''
         params = [workplace]
 
-        if category:
+        if classic and category:
             query += ' AND p.category = ?'
             params.append(category)
 
-        if search_keyword:
+        if classic and search_keyword:
             query += ' AND (p.name LIKE ? OR p.code LIKE ?)'
             like_q = f'%{search_keyword}%'
             params.extend([like_q, like_q])
@@ -495,6 +499,12 @@ def products():
         query += ' GROUP BY p.id ORDER BY p.category, p.name'
         cursor.execute(query, params)
         products = _attach_product_variant_statuses(cursor, cursor.fetchall())
+        if not classic:
+            return render_template(
+                'products.html', user=session['user'], products=products,
+                selected_category=category, search_keyword=search_keyword,
+                classic_products=False,
+            )
         base_count_query = '''
             SELECT COALESCE(p.category, '') AS category, COUNT(*) AS cnt
             FROM products p
@@ -526,6 +536,7 @@ def products():
     return render_template('products.html',
                            user=session['user'],
                            products=products,
+                           classic_products=True,
                            selected_category=category,
                            search_keyword=search_keyword,
                            category_counts=category_counts,

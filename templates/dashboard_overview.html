@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}대시보드{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/dashboard-overview.css?v=4">{% endblock %}
+{% macro number(n) -%}{{ '{:,.2f}'.format(n or 0).rstrip('0').rstrip('.') }}{%- endmacro %}
+{% macro stock_rows(items, raw=false) %}
+<div class="db-stock-head" aria-hidden="true"><span>{{ '원초' if raw else '부자재' }}</span><span>코드</span><span>보유</span><span>필요</span><span>부족</span></div>
+{% for item in items %}
+    {% set ratio = item.shortage_qty / item.required_qty if item.required_qty > 0 else 0 %}
+    <div class="db-stock" data-search="{{ item.code }} {{ item.name }}" data-zero="{{ 1 if item.current_stock <= 0 else 0 }}">
+        {% if not raw %}
+        <label>
+            <input type="checkbox" name="material_id[]" value="{{ item.id }}">
+            <input type="hidden" name="shortage_qty[]" value="{{ item.shortage_qty }}" disabled>
+            <input type="hidden" name="material_name[]" value="{{ item.name }}" disabled>
+            <input type="hidden" name="material_unit[]" value="{{ item.unit }}" disabled>
+        {% else %}
+        <a href="/raw-materials?raw_search_field=code&raw_search_keyword={{ item.code|urlencode }}">
+        {% endif %}
+            <span class="db-stock-info">
+                <strong>{{ item.name }}</strong>
+                
+                    {% if not raw and item.id in pending_ids %}<b class="db-tag wait">불출 요청 중</b>{% endif %}
+                <small>{% if raw %} 부족률 {{ '%.1f'|format(ratio * 100) }}%{% endif %}
+                </small>
+            </span>
+            <span class="db-code">{{ item.code }}</span>
+            <span class="db-num"><small>보유</small>{{ number(item.current_stock) }}{{ item.unit }}</span>
+            <span class="db-num"><small>필요</small>{{ number(item.required_qty) }}{{ item.unit }}</span>
+            <span class="db-num db-deficit"><small>부족</small>{{ number(item.shortage_qty) }}{{ item.unit }}</span>
+        {% if raw %}</a>{% else %}</label>{% endif %}
+    </div>
+{% endfor %}
+{% endmacro %}
+{% block content %}
+{% set today_key = today.isoformat() %}
+{% set todays = schedules|selectattr('scheduled_date','equalto',today_key)|list %}
+{% set previous = schedules|selectattr('scheduled_date','lt',today_key)|list %}
+{% set upcoming = schedules|selectattr('scheduled_date','gt',today_key)|list %}
+<div id="overview">
+    <header class="db-title">
+        <h1>대시보드</h1>
+        <span>{{ today.strftime('%Y.%m.%d') }} ({{ '월화수목금토일'[today.weekday()] }}) <i></i> {{ workplace }}</span>
+        <a href="/" title="새로고침"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/></svg>최종 업데이트 {{ updated_at }}</a>
+    </header>
+    <div class="db-summary">
+        {% for link, title, value, unit, extra in [
+            ('db-schedule','오늘 생산 계획',todays|length,'건',number(todays|sum(attribute='planned_boxes')) ~ '박스'),
+            ('db-material','부자재 부족',low_stock_materials|length,'품목',''),
+            ('raw-shortage-card','원초 부족',raw_shortages|length,'품목',''),
+            ('db-pending','입고 대기',pending_issues|length,'건',''),
+            ('db-production','이번 달 생산 완료',monthly.count,'건',number(monthly.boxes) ~ '박스')
+        ] %}
+        <a href="#{{ link }}" {% if value and link in ['db-material','raw-shortage-card'] %}class="db-alert"{% endif %}>
+            <span>{{ title }}</span>
+            <div><strong>{{ number(value) }}<small>{{ unit }}</small></strong>{% if extra %}<em>{{ extra }}</em>{% endif %}</div>
+        </a>
+        {% endfor %}
+    </div>
+    <div class="db-grid">
+        <div class="db-column">
+            <section id="db-schedule">
+                <header><h2>생산 일정 <small>{{ schedules|length }}건</small></h2><a href="/schedules">전체 일정 보기</a></header>
+                <small>{{ today.strftime('%m.%d') }} – {{ end_date.strftime('%m.%d') }} · 지난 30일 미완료 포함</small>
+                <div class="db-filters" data-controls="schedule">
+                    <button data-filter="all" aria-pressed="true">전체 {{ schedules|length }}</button>
+                    <button data-filter="today" aria-pressed="false">오늘 {{ todays|length }}</button>
+                    <button data-filter="past" aria-pressed="false">지난 미완료 {{ previous|length }}</button>
+                    <button data-filter="next" aria-pressed="false">이후 {{ upcoming|length }}</button>
+                </div>
+                <div class="db-list">
+                <div class="db-schedule-head" aria-hidden="true"><span>날짜</span><span>상품명</span><span>생산라인</span><span>계획량</span><span>상태</span></div>
+                {% for s in todays + previous + upcoming %}
+                    {% set day = 'today' if s.scheduled_date == today_key else ('past' if s.scheduled_date < today_key else 'next') %}
+                    <a {% if s.production_id %}href="{{ url_for('production.production_detail', production_id=s.production_id) }}"{% endif %}
+                       class="db-schedule-row" data-day="{{ day }}" data-schedule="{{ s.id }}">
+                        <time datetime="{{ s.scheduled_date }}">{{ s.scheduled_date[5:]|replace('-', '.') }}{% if day == 'today' %}<b>오늘</b>{% elif day == 'past' %}<b>미완료</b>{% endif %}</time>
+                        <strong>{{ s.product_name or '상품 미지정' }}
+                            {% if not s.production_id %}<small>생산 기록 미연결</small>{% endif %}
+                        </strong>
+                        <span class="db-route">{{ (s.line|string|replace(',', ', ')) if s.line else '–' }}</span>
+                        <span>{{ number(s.planned_boxes) }}박스</span>
+                        <b class="db-tag {{ 'wait' if s.display_status == '진행중' else 'finished' if s.display_status == '완료' }}">{{ s.display_status }}</b>
+                    </a>
+                {% endfor %}
+                </div>
+                <p class="db-empty" {% if schedules %}hidden{% endif %}>해당 일정이 없습니다.</p>
+            </section>
+            <section id="db-pending">
+                <header><h2>불출 요청 · 입고 대기 <small>{{ pending_issues|length }}건</small></h2><a href="/materials?req_tab=issue&issue_status=pending#issueStatusPendingBtn">입고 처리</a></header>
+                <div class="db-list">
+                {% for r in pending_issues %}
+                    <div class="db-line">
+                        <div><strong>{{ r.material_name or '자재 미지정' }}</strong><small>{{ (r.requested_at or '')[:16] }}{% if r.note %} · {{ r.note }}{% endif %}</small></div>
+                        <b>{{ number(r.requested_quantity) }} {{ r.material_unit or '' }}</b>
+                    </div>
+                {% else %}<p class="db-empty">입고 대기 중인 불출 요청이 없습니다.</p>{% endfor %}
+                </div>
+            </section>
+            <section id="db-production">
+                <header><h2>최근 30일 생산 상위 5개</h2><a href="/schedules?view=stats">생산 통계</a></header>
+                {% for stat in production_stats %}
+                    <div class="db-line">
+                        <strong>{{ stat.name or '상품 미지정' }}</strong><span>{{ number(stat.total_boxes) }}박스 · {{ stat.production_count }}회</span>
+                    </div>
+                {% else %}<p class="db-empty">최근 30일간 완료된 생산이 없습니다.</p>{% endfor %}
+            </section>
+        </div>
+        <div class="db-column">
+            <section id="db-material">
+                <header><h2>부자재 부족 <small>{{ low_stock_materials|length }}품목</small></h2>
+                    <a href="/materials{% if low_stock_material_ids_csv %}?shortage_ids={{ low_stock_material_ids_csv }}{% endif %}">부자재 관리</a>
+                </header>
+                <small>{{ '예정·진행 중인 전체 생산의 BOM 기준' if has_planned_shortage_basis else '등록된 최소 재고 기준' }}</small>
+                {% if low_stock_materials %}
+                <form action="/dashboard/prefill-shortage-issues" method="post" id="db-request">
+                    <div class="db-filters">
+                        <input type="search" id="db-query" placeholder="부자재명 또는 코드 검색" aria-label="부족 부자재 검색">
+                        <button type="button" id="db-zero" aria-pressed="false">재고 소진만</button>
+                        <button type="submit" disabled>불출 목록에 담기</button>
+                    </div>
+                    <div class="db-batch">
+                        <label><input type="checkbox" id="db-all"> 전체 선택</label>
+                        <button type="button" id="db-clear" hidden>선택 해제</button>
+                    </div>
+                    <small id="db-hidden-count" role="status" hidden></small>
+                    <div class="db-list">{{ stock_rows(low_stock_materials) }}</div>
+                    <p hidden class="db-empty">조건에 맞는 부자재가 없습니다.</p>
+                </form>
+                {% else %}<p class="db-empty">부족한 부자재가 없습니다.</p>{% endif %}
+            </section>
+            <section id="raw-shortage-card">
+                <header><h2>원초 부족 <small>{{ raw_shortages|length }}품목</small></h2><a href="/raw-materials">원초 관리</a></header>
+                {% if has_planned_shortage_basis %}<small>전체 예정·진행 중 생산의 원초 필요량 기준</small>{% endif %}
+                {% if raw_shortages %}<div class="db-list">{{ stock_rows(raw_shortages, true) }}</div>
+                {% else %}<p class="db-empty">{{ '부족한 원초가 없습니다.' if has_planned_shortage_basis else '필요량을 계산할 생산 계획이 없습니다.' }}</p>{% endif %}
+            </section>
+        </div>
+    </div>
+    <a class="db-classic" href="/?dashboard_ui=classic">기존 화면 사용</a>
+</div>
+<script src="/static/dashboard-overview.js?v=2"></script>
+{% endblock %}

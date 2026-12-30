@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}원초 관리{% endblock %}
-{% block content %}
+{% block extra_css %}
+{% if not classic_raw_ui %}<link rel="stylesheet" href="/static/css/raw-stock.css?v=3">{% endif %}
 <style>
+html[data-theme="dark"] {background-color:#0b1220}
 .material-detail-tabs{display:flex;gap:0.4rem;margin-bottom:0.75rem;flex-wrap:wrap;}
 .material-detail-tab{padding:0.46rem 0.95rem;border:1px solid #cbd5e1;border-radius:999px;background:#fff;font-weight:800;cursor:pointer;}
 .material-detail-tab.active{background:#0f172a;color:#fff;border-color:#0f172a;box-shadow:0 4px 12px rgba(15,23,42,0.2);}
@@ -159,1831 +161,7 @@
     .raw-add-submit-row{justify-content:stretch;}
     .raw-add-submit-row .btn{flex:1 1 0;min-height:46px;}
 }
-</style>
-{%- set _r = user.role if (user is defined and user.role) else ('admin' if (user is defined and user.is_admin) else 'readonly') -%}
-{%- set can_prod  = _r in ['admin','production'] -%}
-{%- set can_purch = _r in ['admin','purchase','logistics'] -%}
-{%- set can_raw   = _r in ['admin','rawmat'] -%}
-{%- set is_admin  = _r == 'admin' -%}
-<h1 style="margin-bottom:1rem;">{{ "\uc6d0\ucd08 \uad00\ub9ac" }}</h1>
 
-{% if can_raw %}
-<div id="addForm" class="card" style="display:none;border:2px solid #667eea;margin-bottom:2rem;">
-    <div class="raw-add-header">
-        <h2>{{ "\uc6d0\ucd08 \ucd94\uac00" }}</h2>
-        <button type="button" class="btn btn-small raw-code-guide-btn" onclick="openRawCodeGuideModal()">대표코드 원초 가이드</button>
-    </div>
-    <form method="POST" action="/raw-materials/add">
-        <div class="raw-add-wizard">
-            <div class="raw-add-steps">
-                <div class="raw-add-step active" id="rawAddStepSelect"><span class="raw-add-step-num">1</span><span>원초 코드 선택</span></div>
-                <div class="raw-add-step" id="rawAddStepEntry"><span class="raw-add-step-num">2</span><span>원초 정보 입력</span></div>
-            </div>
-            <div id="rawAddChoicePanel" class="raw-add-panel">
-                <p class="raw-add-guide">이미 등록된 원초명이 있으면 <strong>동일한 코드</strong>를 사용해서 등록하세요. 같은 원초는 코드는 유지하고 입고일과 자호만 바꿔 이어서 등록하는 방식입니다.</p>
-                <div class="raw-add-choice-grid">
-                    <button type="button" class="raw-add-choice" onclick="chooseExistingRawCode()">
-                        <span class="raw-add-badge">권장</span>
-                        <span class="raw-add-choice-title">기존 등록 원초 선택</span>
-                        <span class="raw-add-choice-desc">기존 코드 원초를 선택하면 마지막 등록값을 자동으로 가져옵니다. 총재고와 현재고만 비워 두고, 가져온 값은 모두 수정 가능합니다.</span>
-                    </button>
-                    <button type="button" class="raw-add-choice" onclick="chooseNewRawCode()">
-                        <span class="raw-add-choice-title">신규 원초 등록</span>
-                        <span class="raw-add-choice-desc">처음 등록하는 원초라면 이 항목을 선택합니다. 기존 방식 그대로 원초 정보를 직접 입력해서 등록합니다.</span>
-                    </button>
-                </div>
-                <div id="rawAddExistingPicker" class="raw-add-existing-picker" hidden>
-                    <div class="raw-add-inline" style="margin-bottom:0;">
-                        <div class="form-group">
-                            <label>{{ "\ub4f1\ub85d \ucf54\ub4dc \uc120\ud0dd" }}</label>
-                            <select id="existingCodeSelect" onchange="applyRawCodeProfile(this.value)">
-                                <option value="">{{ "\uc120\ud0dd" }}</option>
-                                {% for p in raw_code_profiles %}
-                                <option value="{{ p.code }}">{{ p.code }} - {{ p.name }}</option>
-                                {% endfor %}
-                            </select>
-                            <div class="raw-add-hint">이미 등록된 원초 코드를 먼저 선택한 뒤 다음으로 진행하세요.</div>
-                        </div>
-                        <div class="raw-add-inline-actions">
-                            <button type="button" class="btn btn-small raw-add-back-btn" onclick="cancelExistingRawCodeChoice()">취소</button>
-                            <button type="button" class="btn btn-small raw-add-next-btn" style="background:#2563eb;" onclick="goToExistingRawEntry()">다음</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div id="rawAddEntryPanel" class="raw-add-panel" hidden>
-                <p id="rawAddEntryGuide" class="raw-add-guide">등록할 원초 정보를 입력하세요.</p>
-                <div id="rawAddFieldsGrid" class="raw-add-fields-grid" hidden>
-                    <div class="form-group"><label>{{ "\uc6d0\ucd08\uba85 *" }}</label><input type="text" id="add_name" name="name" required placeholder="{{ "\uc608: \uacf1\ucc3d\ub3cc\uae40" }}"></div>
-                    <div class="form-group"><label for="add_supplier_name">공급처명</label><input type="text" id="add_supplier_name" name="supplier_name" placeholder="공급처명 입력 (선택)"></div>
-                    <div class="form-group"><label>{{ "\ucf54\ub4dc" }}</label><input type="text" id="add_code" name="code" placeholder="{{ "\uc608: RM00001" }}"></div>
-                    <div class="form-group"><label>{{ "1\ubc15\uc2a4\ub2f9 \uc18d\uc218 *" }}</label><input type="number" id="add_sheets_per_sok" name="sheets_per_sok" required placeholder="{{ "\uc608: 12" }}"><small style="color:#666;">{{ "1\ubc15\uc2a4 \uc0dd\uc0b0 \uc2dc \ud544\uc694\ud55c \uc18d\uc218" }}</small></div>
-                    <div class="form-group"><label>{{ "\uc785\uace0\uc77c" }}</label><input type="date" id="add_receiving_date" name="receiving_date"></div>
-                    <div class="form-group"><label>{{ "\uc790\ud638" }}</label><input type="text" id="add_ja_ho" name="ja_ho" placeholder="{{ "\uc608: 12\uac003456" }}"></div>
-                    <div class="form-group"><label>{{ "\ucd1d\uc7ac\uace0(\uc18d)" }}</label><input type="number" id="add_total_stock" name="total_stock" step="0.01" value=""></div>
-                    <div class="form-group"><label>{{ "\ud604\uc7ac\uace0(\uc18d)" }}</label><input type="number" id="add_current_stock" name="current_stock" step="0.01" value=""></div>
-                </div>
-            </div>
-        </div>
-        <div id="rawAddSubmitRow" class="raw-add-submit-row" hidden>
-            <button type="button" class="btn btn-secondary raw-add-back-btn" onclick="backToRawCodeChoice()">이전</button>
-            <button type="button" class="btn btn-secondary" onclick="closeRawAddWizard()">{{ "\ucde8\uc18c" }}</button>
-            <button type="submit" class="btn">{{ "\ucd94\uac00" }}</button>
-        </div>
-    </form>
-</div>
-{% endif %}
-
-<div
-    id="rawMaterialsPageRoot"
-    data-selected-tab="{{ selected_tab }}"
-    data-done-dates='{{ done_dates|tojson|forceescape }}'
-    data-selected-done-date="{{ selected_done_date or '' }}"
-    data-selected-done-month="{{ selected_done_month or '' }}"
-    data-selected-done-scope="{{ selected_done_scope or '' }}"
->
-<div class="card">
-    <div class="raw-list-header">
-        <div class="raw-list-primary">
-            <h2>원초 목록</h2>
-        </div>
-        <div class="raw-list-actions">
-            <button type="button" class="btn btn-small raw-integrated-search-btn" onclick="openRawIntegratedSearchModal()" title="사용 중·사용완료 원초를 전체 기간으로 검색합니다.">
-                <span class="raw-integrated-search-btn-icon" aria-hidden="true">⌕</span>
-                <span class="raw-integrated-search-btn-text"><span class="raw-integrated-search-btn-title">원초 통합 검색</span><span class="raw-integrated-search-btn-desc">사용 중 · 사용완료 전체 조회</span></span>
-            </button>
-            {% if can_raw %}<button class="btn btn-small raw-add-primary-btn" type="button" onclick="openRawAddWizard()"><span class="raw-add-primary-btn-icon" aria-hidden="true">+</span><span class="raw-add-primary-btn-text"><span class="raw-add-primary-btn-title">원초 추가</span><span class="raw-add-primary-btn-desc">새 원초 로트 등록</span></span></button>{% endif %}
-        </div>
-    </div>
-
-    <div id="rawLegacySearchArea" style="display:none;">
-        <form method="GET" action="/raw-materials" id="rawListFilterForm" style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0.75rem;align-items:end;">
-            <input type="hidden" name="tab" id="rawListFilterTab" value="{{ selected_tab }}">
-            <input type="hidden" name="done_scope" id="rawListDoneScope" value="{{ selected_done_scope or 'all' }}" {% if selected_tab != 'done' %}disabled{% endif %}>
-            <input type="hidden" name="done_month" id="rawListDoneMonth" value="{{ selected_done_month or '' }}" {% if selected_tab != 'done' %}disabled{% endif %}>
-            <input type="hidden" name="done_date" id="rawListDoneDate" value="{{ selected_done_date or '' }}" {% if selected_tab != 'done' %}disabled{% endif %}>
-            <input type="hidden" name="done_kind" id="rawListDoneKind" value="{{ selected_done_kind or 'all' }}" {% if selected_tab != 'done' %}disabled{% endif %}>
-            <div style="grid-column:span 2;display:flex;flex-direction:column;gap:0.35rem;">
-                <label for="rawSearchField" style="font-size:0.82rem;color:#475569;font-weight:600;">&#xAC80;&#xC0C9; &#xAE30;&#xC900;</label>
-                <select id="rawSearchField" name="raw_search_field" style="padding:0.45rem 0.55rem;border:1px solid #dbe2ea;border-radius:10px;background:#fff;">
-                    <option value="all" {% if selected_raw_search_field == 'all' %}selected{% endif %}>&#xC804;&#xCCB4;</option>
-                    <option value="code" {% if selected_raw_search_field == 'code' %}selected{% endif %}>&#xCF54;&#xB4DC;</option>
-                    <option value="name" {% if selected_raw_search_field == 'name' %}selected{% endif %}>&#xC6D0;&#xCD08;&#xBA85;</option>
-                    <option value="car_number" {% if selected_raw_search_field == 'car_number' %}selected{% endif %}>&#xC790;&#xD638;</option>
-                    <option value="receiving_date" {% if selected_raw_search_field == 'receiving_date' %}selected{% endif %}>&#xC785;&#xACE0;&#xC77C;</option>
-                </select>
-            </div>
-            <div style="grid-column:span 3;display:flex;flex-direction:column;gap:0.35rem;">
-                <label for="rawNameFilter" style="font-size:0.82rem;color:#475569;font-weight:600;">&#xC6D0;&#xCD08; &#xC885;&#xB958;</label>
-                <select id="rawNameFilter" name="raw_name" style="padding:0.45rem 0.55rem;border:1px solid #dbe2ea;border-radius:10px;background:#fff;">
-                    <option value="">&#xC804;&#xCCB4; &#xC6D0;&#xCD08;</option>
-                    {% for raw_name in raw_name_options %}
-                    <option value="{{ raw_name }}" {% if selected_raw_name == raw_name %}selected{% endif %}>{{ raw_name }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div style="grid-column:span 5;display:flex;flex-direction:column;gap:0.35rem;">
-                <label for="rawSearchKeyword" style="font-size:0.82rem;color:#475569;font-weight:600;">&#xD0A4;&#xC6CC;&#xB4DC; &#xAC80;&#xC0C9;</label>
-                <input id="rawSearchKeyword" type="text" name="raw_search_keyword" class="search-input" placeholder="&#xC608;: RM00001 / &#xACF1;&#xCC3D;&#xB3CC;&#xAE40; / 12&#xAC00;3456 / 2026-04" value="{{ raw_search_keyword or '' }}" style="width:100%;">
-            </div>
-            <div style="grid-column:span 2;display:flex;gap:0.5rem;justify-content:flex-end;align-items:end;flex-wrap:wrap;">
-                <button type="submit" class="btn btn-small" style="background:#2563eb;">&#xC801;&#xC6A9;</button>
-                <a href="/raw-materials?tab={{ selected_tab }}" id="rawListFilterReset" class="btn btn-small btn-secondary">&#xCD08;&#xAE30;&#xD654;</a>
-            </div>
-        </form>
-    </div>
-
-    <!-- ??-->
-    <div class="tabs">
-        <button class="tab-btn {% if selected_tab != 'done' %}active{% endif %}" onclick="switchTab('active')" id="tab_active" type="button">
-            사용중
-            {% set cnt = active_raw_groups|length %}
-            <span class="cnt-badge">{{ cnt }}</span>
-        </button>
-        <button class="tab-btn {% if selected_tab == 'done' %}active{% endif %}" onclick="switchTab('done')" id="tab_done" type="button">
-            사용완료
-            {% set cnt2 = done_raw_rows|length %}
-            <span class="cnt-badge" id="done_cnt">{{ cnt2 }}</span>
-        </button>
-    </div>
-
-    <!-- ?ъ슜以???-->
-    <div id="pane_active" {% if selected_tab == 'done' %}style="display:none;"{% endif %}>
-    <div class="raw-name-filter-bar">
-        <span class="raw-name-filter-label">보유 원초</span>
-        <div class="raw-name-filter-tabs">
-            <button type="button" class="raw-name-filter-tab {% if not selected_raw_name %}active{% endif %}" onclick="filterActiveRawName('')">전체</button>
-            {% for raw_name in active_raw_name_tabs %}
-            <button type="button" class="raw-name-filter-tab tone-{{ loop.index0 % 6 }} {% if selected_raw_name == raw_name %}active{% endif %}" onclick="filterActiveRawName({{ raw_name|tojson|forceescape }})"><span class="raw-name-tab-dot" aria-hidden="true"></span>{{ raw_name }}</button>
-            {% endfor %}
-        </div>
-    </div>
-    {% if active_raw_groups %}
-    <div class="raw-code-groups">
-        {% for group in active_raw_groups %}
-        <section class="raw-code-card tone-{{ group.color_index }}">
-            <div class="raw-code-card-head">
-                <div class="raw-code-heading">
-                    <div class="raw-code-chip">{{ group.code }}</div>
-                    <h3>{{ group.name }}</h3>
-                    <p>{{ group.item_count }}개 로트 묶음</p>
-                </div>
-                <div class="raw-code-summary">
-                    <div><span>총재고</span><strong>{{ "{:,}".format(group.total_stock_sum|int) }}속</strong></div>
-                    <div class="is-current"><span>현재고</span><strong>{{ "{:,}".format(group.current_stock_sum|int) }}속</strong></div>
-                    <div><span>사용량</span><strong>{{ "{:,}".format(group.used_quantity_sum|int) }}속</strong></div>
-                </div>
-            </div>
-            <div class="raw-code-items">
-                {% for rm in group['items'] %}
-                <article class="raw-code-item stock-{{ rm.stock_color }}" onclick="showLogs({{ rm.id }},'{{ rm.name|e }}')">
-                    <div class="raw-code-item-main row-layout">
-                        <div class="raw-code-item-top row-layout">
-                            <div class="raw-item-identity">
-                                <strong class="raw-item-name"><a href="#" class="raw-name-link" onclick="event.stopPropagation(); openRawLotModal({{ rm.id }}); return false;">{{ rm.name }}</a></strong>
-                                <span class="raw-lot-badge">자호 {{ rm.car_number or '-' }}</span>
-                            </div>
-                            <div class="raw-item-inline-meta">
-                                <span class="raw-inline-meta">입고일 {{ rm.receiving_date or '-' }}</span>
-                                {% if rm.supplier_name %}<span class="raw-supplier-badge"><span>공급처</span> {{ rm.supplier_name }}</span>{% endif %}
-                                <span class="raw-inline-meta">1박스당 {{ rm.sheets_per_sok }}속</span>
-                            </div>
-                        </div>
-                        <div class="raw-current-hero {{ rm.stock_color }}">
-                            <span class="raw-current-hero-label">현재고</span>
-                            <strong class="raw-current-hero-value" style="color:{{ rm.current_stock_text_color }};">{{ "{:,}".format(rm.current_stock_value|int) }}속</strong>
-                            <div class="raw-current-hero-meta">
-                                <span>잔량 {{ rm.stock_percent }}%</span>
-                                <span>{% if rm.stock_color == 'danger' %}빠른 확인 필요{% elif rm.stock_color == 'warn' %}보충 주의{% else %}재고 양호{% endif %}</span>
-                            </div>
-                        </div>
-                        <div class="raw-code-metrics raw-code-metrics-secondary">
-                            <div class="raw-metric"><span>총재고</span><strong>{{ "{:,}".format(rm.total_stock_value|int) }}속</strong></div>
-                            <div class="raw-metric"><span>사용량</span><strong>{{ "{:,}".format(rm.used_quantity_value|int) }}속</strong></div>
-                        </div>
-                        <div class="raw-progress-row compact">
-                            <div class="raw-progress-bar">
-                                <div class="raw-progress-fill {{ rm.stock_color }}" style="width:{{ rm.stock_percent }}%;"></div>
-                            </div>
-                            <span>{{ rm.stock_percent }}%</span>
-                        </div>
-                    </div>
-                    <div class="raw-code-actions" onclick="event.stopPropagation()">
-                        {% if can_raw %}
-                        <button class="btn btn-small" onclick="showReceive({{ rm.id }},'{{ rm.name }}',{{ rm.current_stock }},'{{ rm.car_number or "" }}','{{ rm.receiving_date or "" }}')">입고</button>
-                        <button class="btn btn-small" onclick="showExport({{ rm.id }},'{{ rm.name }}',{{ rm.current_stock }},'{{ rm.car_number or "" }}')">반출</button>
-                        <button type="button" class="btn btn-small btn-secondary" data-raw-id="{{ rm.id }}" data-raw-name="{{ rm.name }}" data-raw-code="{{ rm.code or '' }}" data-raw-supplier="{{ rm.supplier_name or '' }}" data-raw-sheets="{{ rm.sheets_per_sok or 0 }}" data-raw-receiving="{{ rm.receiving_date or '' }}" data-raw-ja-ho="{{ rm.car_number or '' }}" data-raw-total-stock="{{ rm.total_stock or 0 }}" data-raw-current-stock="{{ rm.current_stock or 0 }}" onclick="openRawBasicEditModal(this)">수정</button>
-                        <button class="btn btn-small" style="background:#2563eb;" onclick="openRawChecksheet({{ rm.id }}); return false;">점검표</button>
-                        <form method="POST" action="/raw-materials/{{ rm.id }}/delete" onsubmit="return confirm('{{ rm.name }}을(를) 삭제하시겠습니까?\n\n생산 기록이나 사용 항목이 있으면 삭제할 수 없습니다.\nBOM에 등록되어 있으면 BOM에서도 자동으로 제거됩니다.')">
-                            <button type="submit" class="btn btn-small raw-delete-btn">삭제</button>
-                        </form>
-                        {% endif %}
-                    </div>
-                </article>
-                {% endfor %}
-            </div>
-        </section>
-        {% endfor %}
-    </div>
-    {% else %}<p style="text-align:center;color:#999;padding:2rem;">사용중인 원초가 없습니다.</p>{% endif %}
-    </div>
-    {% if false %}
-    {% set active_list = raw_materials | selectattr('current_stock', 'gt', 0) | list %}
-    {% if active_list %}
-    <div class="table-container"><table><thead><tr><th>?먯큹紐?/th><th>1諛뺤뒪???띿닔</th><th>?낃퀬??/th><th>?먰샇</th><th>珥앹옱怨?/th><th>?꾩옱怨?/th><th>?ъ슜??/th><th>?붿뿬??/th><th>愿由?/th></tr></thead>
-    <tbody>{% for rm in active_list %}
-    <tr style="cursor:pointer;" onclick="showLogs({{ rm.id }},'{{ rm.name|e }}')">
-        <td>
-            <strong>
-                <a href="#" class="raw-name-link" onclick="event.stopPropagation(); openRawLotModal({{ rm.id }}); return false;">{{ rm.name }}</a>
-            </strong>
-        </td>
-        <td>{{ rm.sheets_per_sok }}??box</td>
-        <td>{{ rm.receiving_date or '-' }}</td>
-        <td>{{ rm.car_number or '-' }}</td>
-        <td>{{ rm.total_stock|int }}??/td>
-        <td><strong style="color:{% if rm.current_stock<10 %}#e74c3c{% else %}#27ae60{% endif %}">{{ rm.current_stock|int }}??/strong></td>
-        <td>{{ rm.used_quantity|int }}??/td>
-        <td>
-            {% if rm.total_stock and rm.total_stock > 0 %}
-            {% set percent = (rm.current_stock / rm.total_stock * 100) | int %}
-            <div style="display:flex;align-items:center;gap:0.5rem;">
-                <div style="flex:1;height:8px;background:#f0f0f0;border-radius:4px;min-width:60px;">
-                    <div style="height:100%;background:{% if percent > 50 %}#27ae60{% elif percent > 20 %}#f39c12{% else %}#e74c3c{% endif %};border-radius:4px;width:{{ percent }}%;transition:width 0.3s;"></div>
-                </div>
-                <span style="font-size:0.85rem;font-weight:600;color:#666;white-space:nowrap;">{{ percent }}%</span>
-            </div>
-            {% else %}-{% endif %}
-        </td>
-        <td onclick="event.stopPropagation()">
-            {% if can_raw %}
-            <button class="btn btn-small" onclick="showReceive({{ rm.id }},'{{ rm.name }}',{{ rm.current_stock }},'{{ rm.car_number or "" }}','{{ rm.receiving_date or "" }}')">?낃퀬</button>
-            <button class="btn btn-small" onclick="showExport({{ rm.id }},'{{ rm.name }}',{{ rm.current_stock }},'{{ rm.car_number or "" }}')">諛섏텧</button>
-            <button type="button" class="btn btn-small btn-secondary" data-raw-id="{{ rm.id }}" data-raw-name="{{ rm.name }}" data-raw-code="{{ rm.code or '' }}" data-raw-sheets="{{ rm.sheets_per_sok or 0 }}" data-raw-receiving="{{ rm.receiving_date or '' }}" data-raw-ja-ho="{{ rm.car_number or '' }}" data-raw-total-stock="{{ rm.total_stock or 0 }}" data-raw-current-stock="{{ rm.current_stock or 0 }}" onclick="openRawBasicEditModal(this)">?섏젙</button>
-            <button class="btn btn-small" style="background:#2563eb;" onclick="openRawChecksheet({{ rm.id }}); return false;">?먭???/button>
-            <form method="POST" action="/raw-materials/{{ rm.id }}/delete" style="display:inline;" onsubmit="return confirm('{{ rm.name }}??瑜? ??젣?섏떆寃좎뒿?덇퉴?\n\n???앹궛 湲곕줉???ъ슜???곸씠 ?덉쑝硫???젣?????놁뒿?덈떎.\n??BOM???깅줉?섏뼱 ?덉쑝硫?BOM?먯꽌???먮룞?쇰줈 ?쒓굅?⑸땲??')">
-                <button type="submit" class="btn btn-small" style="background:#e74c3c;">??젣</button>
-            </form>
-            {% endif %}
-        </td>
-    </tr>
-    {% endfor %}</tbody></table></div>
-    {% else %}<p style="text-align:center;color:#999;padding:2rem;">?ъ슜以묒씤 ?먯큹媛 ?놁뒿?덈떎</p>{% endif %}
-
-    <!-- ?ъ슜?꾨즺 ??-->
-    {% endif %}
-    <div id="pane_done" {% if selected_tab != 'done' %}style="display:none;"{% endif %}>
-    
-    <div class="done-calendar">
-        <div class="done-calendar-head">
-            <div>
-                <div class="done-calendar-title">완료 이력 캘린더</div>
-                <div style="font-size:0.82rem;color:#64748b;">이력이 있는 날짜만 선택할 수 있습니다.</div>
-            </div>
-            <div class="done-calendar-nav">
-                <select id="doneKindFilter" style="padding:0.4rem 0.55rem;border:1px solid #dbe2ea;border-radius:10px;background:#fff;" onchange="applyDoneKindFilter(this.value)">
-                    <option value="all" {% if selected_done_kind == 'all' %}selected{% endif %}>전체</option>
-                    <option value="production" {% if selected_done_kind == 'production' %}selected{% endif %}>사용완료</option>
-                    <option value="export" {% if selected_done_kind == 'export' %}selected{% endif %}>반출 완료</option>
-                </select>
-                <input type="date" id="doneDateFilter" class="done-calendar-date-input" value="{{ selected_done_date or '' }}" onchange="applyDoneDateFilter(this.value)">
-                <button type="button" class="btn btn-small btn-secondary" onclick="moveDoneCalendarMonth(-1)">◀</button>
-                <strong id="doneCalendarLabel" style="min-width:120px;text-align:center;color:#0f172a;"></strong>
-                <button type="button" class="btn btn-small btn-secondary" onclick="moveDoneCalendarMonth(1)">▶</button>
-                <a href="/raw-materials?tab=done&done_scope=all{% if selected_done_kind and selected_done_kind != 'all' %}&done_kind={{ selected_done_kind|urlencode }}{% endif %}{% if raw_search_keyword %}&raw_search_keyword={{ raw_search_keyword|urlencode }}{% endif %}{% if selected_raw_search_field and selected_raw_search_field != 'all' %}&raw_search_field={{ selected_raw_search_field|urlencode }}{% endif %}{% if selected_raw_name %}&raw_name={{ selected_raw_name|urlencode }}{% endif %}" class="btn btn-small btn-secondary">전체</a>
-            </div>
-        </div>
-        <div id="doneCalendarGrid" class="done-calendar-grid"></div>
-    </div>
-    {% if done_raw_rows %}
-    <div class="table-container"><table><thead><tr><th>원초명</th><th>코드</th><th>공급처</th><th>1박스당 속수</th><th>입고일</th><th>자호</th><th>총재고</th><th>완료일</th><th>완료사유</th><th>관리</th></tr></thead>
-    <tbody>{% for rm in done_raw_rows %}
-    <tr style="cursor:pointer;opacity:0.7;" onclick="showLogs({{ rm.id }},'{{ rm.name|e }}')">
-        <td>
-            <strong>
-                <a href="#" class="raw-name-link" onclick="event.stopPropagation(); openRawLotModal({{ rm.id }}); return false;">{{ rm.name }}</a>
-            </strong>
-        </td>
-        <td>{{ rm.code or '-' }}</td>
-        <td>{% if rm.supplier_name %}<span class="raw-supplier-badge"><span>공급처</span> {{ rm.supplier_name }}</span>{% else %}-{% endif %}</td>
-        <td>{{ rm.sheets_per_sok }}속/box</td>
-        <td>{{ rm.receiving_date or '-' }}</td>
-        <td>{{ rm.car_number or '-' }}</td>
-        <td>{{ rm.total_stock|int }}속</td>
-        <td>
-            <div>{{ rm.done_date or '-' }}</div>
-            {% if rm.done_kind == 'export' %}
-            <span style="background:#fff7ed;color:#c2410c;padding:0.2rem 0.5rem;border-radius:4px;font-size:0.75rem;">반출 완료</span>
-            {% else %}
-            <span style="background:#e8f5e9;color:#27ae60;padding:0.2rem 0.5rem;border-radius:4px;font-size:0.75rem;">사용완료</span>
-            {% endif %}
-        </td>
-        <td style="max-width:280px;white-space:normal;line-height:1.45;">{{ rm.done_note or '-' }}</td>
-        <td onclick="event.stopPropagation()">
-            {% if can_raw %}
-            <button type="button" class="btn btn-small btn-secondary" data-raw-id="{{ rm.id }}" data-raw-name="{{ rm.name }}" data-raw-code="{{ rm.code or '' }}" data-raw-supplier="{{ rm.supplier_name or '' }}" data-raw-sheets="{{ rm.sheets_per_sok or 0 }}" data-raw-receiving="{{ rm.receiving_date or '' }}" data-raw-ja-ho="{{ rm.car_number or '' }}" data-raw-total-stock="{{ rm.total_stock or 0 }}" data-raw-current-stock="{{ rm.current_stock or 0 }}" onclick="openRawBasicEditModal(this)">수정</button>
-            <button class="btn btn-small" type="button" style="background:#2563eb;" onclick="openRawChecksheet({{ rm.id }}); return false;">점검표</button>
-            {% if rm.done_kind == 'export' and rm.export_log_id %}
-            <form method="POST" action="/raw-materials/{{ rm.id }}/export-cancel/{{ rm.export_log_id }}" style="display:inline;" onsubmit="return confirm('이 반출 완료 건을 취소할까요?\n반출 수량은 원초 재고로 원복됩니다.');">
-                <input type="hidden" name="next" value="{{ request.full_path }}">
-                <button class="btn btn-small" type="submit" style="background:#f59e0b;">반출 취소</button>
-            </form>
-            {% endif %}
-            <button class="btn btn-small btn-secondary" type="button" disabled style="opacity:0.6;cursor:not-allowed;">삭제</button>
-            {% endif %}
-        </td>
-    </tr>
-    {% endfor %}</tbody></table></div>
-    {% else %}<p style="text-align:center;color:#999;padding:2rem;">사용완료 원초가 없습니다.</p>{% endif %}
-</div>
-</div>
-</div>
-
-<!-- 캘린더와 분리된 전체 원초 통합 검색 모달 -->
-<div id="rawIntegratedSearchModal" class="modal" style="display:none;">
-    <div class="modal-content raw-integrated-modal" style="width:min(96vw,1280px);margin:4vh auto;padding:1.25rem;border-radius:16px;max-height:88vh;overflow-y:auto;">
-        <div class="raw-integrated-heading">
-            <div>
-                <h2 style="margin:0;">원초 통합 검색</h2>
-                <p style="margin:.35rem 0 0;color:#64748b;font-size:.9rem;">캘린더 기간과 관계없이 사용 중 및 사용완료 원초를 전체 조회합니다.</p>
-            </div>
-            <button type="button" class="btn btn-small btn-secondary" onclick="closeRawIntegratedSearchModal()">닫기</button>
-        </div>
-        <div class="raw-integrated-status-tabs" role="tablist" aria-label="원초 사용 상태">
-            <button type="button" class="raw-integrated-status-tab active" data-status="all" onclick="selectRawIntegratedStatus('all')">전체</button>
-            <button type="button" class="raw-integrated-status-tab" data-status="active" onclick="selectRawIntegratedStatus('active')">사용 중</button>
-            <button type="button" class="raw-integrated-status-tab" data-status="done" onclick="selectRawIntegratedStatus('done')">사용완료</button>
-        </div>
-        <form class="raw-integrated-search-controls" onsubmit="runRawIntegratedSearch(); return false;">
-            <div>
-                <label for="rawIntegratedSearchField">검색 기준</label>
-                <select id="rawIntegratedSearchField">
-                    <option value="all">전체</option>
-                    <option value="code">코드</option>
-                    <option value="name">원초명</option>
-                    <option value="supplier_name">공급처</option>
-                    <option value="ja_ho">자호</option>
-                    <option value="receiving_date">입고일</option>
-                </select>
-            </div>
-            <div class="raw-integrated-keyword">
-                <label for="rawIntegratedSearchKeyword">키워드</label>
-                <input id="rawIntegratedSearchKeyword" type="search" placeholder="코드, 원초명, 공급처, 자호 또는 입고일" autocomplete="off">
-            </div>
-            <input id="rawIntegratedSearchStatus" type="hidden" value="all">
-            <div class="raw-integrated-workplace-field">
-                <label for="rawIntegratedAllWorkplaces">검색 범위</label>
-                <div class="raw-integrated-workplace-control">
-                    <label class="raw-integrated-workplace-check" title="켜면 모든 작업장의 원초를 검색하고, 원하는 작업장만 다시 고를 수 있습니다.">
-                        <input id="rawIntegratedAllWorkplaces" type="checkbox" onchange="toggleRawIntegratedWorkplaceFilter(this.checked)">
-                        <span class="raw-integrated-workplace-switch" aria-hidden="true"></span><span class="raw-integrated-workplace-text">전체 작업장</span>
-                    </label>
-                    <select id="rawIntegratedWorkplaceSelect" class="raw-integrated-workplace-select" aria-label="작업장 선택">
-                        <option value="all">전체 작업장</option>
-                        {% for workplace_name in integrated_search_workplaces %}<option value="{{ workplace_name }}">{{ workplace_name }}</option>{% endfor %}
-                    </select>
-                </div>
-            </div>
-            <div class="raw-integrated-actions" style="display:flex;gap:.45rem;align-items:end;">
-                <button type="submit" class="btn btn-small">검색</button>
-                <button type="button" class="btn btn-small btn-secondary" onclick="resetRawIntegratedSearch()">초기화</button>
-            </div>
-        </form>
-        <div id="rawIntegratedSearchSummary" class="raw-integrated-search-summary">검색 조건을 설정한 뒤 검색 버튼을 눌러주세요.</div>
-        <div class="raw-integrated-result-wrap">
-        <div class="table-container">
-            <table>
-                <thead><tr><th>상태</th><th>작업장</th><th>원초명</th><th>코드</th><th>공급처</th><th>입고일</th><th>자호</th><th>총재고</th><th>현재고</th><th>사용량</th><th>완료일</th><th>점검표</th></tr></thead>
-                <tbody id="rawIntegratedSearchBody"><tr><td colspan="12"><div class="raw-integrated-empty"><div class="raw-integrated-empty-icon">⌕</div><strong>원초를 통합 검색해보세요</strong><span>코드, 원초명, 공급처, 자호 또는 입고일로 검색할 수 있습니다.</span></div></td></tr></tbody>
-            </table>
-        </div>
-        </div>
-    </div>
-</div>
-
-<!-- 원초 사용/입고/반출 이력 모달 -->
-<div id="rawLotDetailModal" class="modal" style="display:none;">
-    <div class="modal-content raw-lot-modal">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
-            <div class="raw-lot-title-block"><span class="raw-lot-title-icon" aria-hidden="true">▦</span><h2 style="margin:0;">원초 상세</h2></div>
-            <div style="display:flex;gap:.45rem;align-items:center;"><button type="button" class="btn btn-secondary btn-small raw-lot-back-btn" id="rawLotBackToSearchBtn" onclick="returnToRawIntegratedSearch()">← 검색 결과</button><button type="button" class="btn btn-secondary btn-small" onclick="closeRawLotModal()">닫기</button></div>
-        </div>
-        <div class="raw-lot-header-grid">
-            <div class="raw-lot-header-item"><span class="label">원초명</span><span class="value" id="rd_name">-</span></div>
-            <div class="raw-lot-header-item"><span class="label">&#xB300;&#xD45C; &#xCF54;&#xB4DC;</span><span class="value" id="rd_code">-</span></div>
-            <div class="raw-lot-header-item"><span class="label">작업장</span><span class="value" id="rd_workplace">-</span></div>
-            <div class="raw-lot-header-item"><span class="label">총재고 합계</span><span class="value" id="rd_total_stock">0</span></div>
-            <div class="raw-lot-header-item"><span class="label">현재고 합계</span><span class="value" id="rd_current_stock">0</span></div>
-        </div>
-        <div class="material-detail-tabs" style="margin-top:0.9rem;">
-            <button type="button" class="material-detail-tab active" id="rawTabLotsBtn" onclick="switchRawDetailPanel('lots')">로트 목록</button>
-            <button type="button" class="material-detail-tab" id="rawTabUsageBtn" onclick="switchRawDetailPanel('usage')">사용 로그</button>
-            <button type="button" class="material-detail-tab" id="rawTabReceiveBtn" onclick="switchRawDetailPanel('receive')">입고 로그</button>
-        </div>
-        <div id="rawLotsPanel" class="material-panel active">
-        <div class="raw-lot-section-heading">
-            <div><strong>로트별 재고 현황</strong><span>로트별 입고·자호·재고를 확인하고 필요한 항목만 수정할 수 있습니다.</span></div>
-        </div>
-        <div class="table-container">
-            <table>
-                <thead>
-                    <tr>
-                        <th>로트</th>
-                        <th>입고일</th>
-                        <th>자호</th>
-                        <th>1박스당 속수</th>
-                        <th>총재고</th>
-                        <th>현재고</th>
-                        <th>사용량</th>
-                        <th>관리</th>
-                    </tr>
-                </thead>
-                <tbody id="rawLotTableBody"></tbody>
-            </table>
-        </div>
-        </div>
-        <div id="rawUsagePanel" class="material-panel">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.45rem;">
-                <p class="material-section-title" style="margin:0;">원초 사용 로그</p>
-                <div style="font-size:0.84rem;font-weight:900;color:#0f172a;">총 사용량 <span id="rd_usage_total_qty">0.0</span></div>
-            </div>
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr><th>사용일</th><th>상품명</th><th>사용수량</th><th>입고일</th><th>자호</th><th>비고</th></tr>
-                    </thead>
-                    <tbody id="rawUsageLogTableBody"></tbody>
-                </table>
-            </div>
-        </div>
-        <div id="rawReceivePanel" class="material-panel">
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr><th>입고일</th><th>입고수량</th><th>자호</th><th>비고</th></tr>
-                    </thead>
-                    <tbody id="rawReceiveLogTableBody"></tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div id="rawActivityModal" class="modal" style="display:none;">
-    <div class="modal-content" style="max-width:1100px;margin:5% auto;background:white;padding:1.25rem;border-radius:12px;max-height:84vh;overflow-y:auto;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
-            <h2 style="margin:0;">원초 사용/입고/반출 이력</h2>
-            <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
-                <button type="button" class="btn btn-small btn-secondary" onclick="moveRawActivityDate(-1)">◀</button>
-                <input type="date" id="rawActDateInput" style="padding:0.38rem 0.45rem;border:1px solid #cbd5e1;border-radius:8px;">
-                <button type="button" class="btn btn-small btn-secondary" onclick="moveRawActivityDate(1)">▶</button>
-                <button type="button" class="btn btn-small" style="background:#0f172a;" onclick="searchRawActivityByDate()">일자 검색</button>
-                <button type="button" class="btn btn-small btn-secondary" onclick="loadTodayRawActivity()">오늘</button>
-                <button type="button" class="btn btn-secondary btn-small" onclick="closeRawActivityModal()">닫기</button>
-            </div>
-        </div>
-        <p id="rawActivityPeriodText" style="margin:0 0 0.7rem;color:#64748b;font-size:0.86rem;">조회 일자: -</p>
-        <div class="table-container">
-            <table>
-                <thead>
-                    <tr>
-                        <th>원초명</th>
-                        <th>입고일</th>
-                        <th>자호</th>
-                        <th>현재고</th>
-                        <th>사용량</th>
-                        <th>반출량</th>
-                        <th>생산 제품명</th>
-                    </tr>
-                </thead>
-                <tbody id="rawActivityTableBody">
-                    <tr><td colspan="7" style="text-align:center;color:#64748b;">조회 중...</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-
-<div id="rawBasicEditModal" class="modal" style="display:none;">
-    <div class="modal-content" style="max-width:560px;margin:8% auto;background:white;padding:2rem;border-radius:12px;">
-        <h2 style="margin-top:0;">원초 기본 정보 수정</h2>
-        <form method="POST" action="/raw-materials/update-basic" onsubmit="return validateRawBasicEditForm()">
-            <input type="hidden" name="id" id="rawBasicEditId">
-            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.9rem 1rem;">
-                <div class="form-group" style="grid-column:span 2;">
-                    <label>원초명 *</label>
-                    <input type="text" name="name" id="rawBasicEditName" required>
-                </div>
-                <div class="form-group">
-                    <label>코드</label>
-                    <input type="text" name="code" id="rawBasicEditCode">
-                </div>
-                <div class="form-group">
-                    <label for="rawBasicEditSupplier">공급처명</label>
-                    <input type="text" name="supplier_name" id="rawBasicEditSupplier" placeholder="공급처명 입력 (선택)">
-                </div>
-                <div class="form-group">
-                    <label>1박스당 속수 *</label>
-                    <input type="number" name="sheets_per_sok" id="rawBasicEditSheets" min="0" step="0.01" required>
-                </div>
-                <div class="form-group">
-                    <label>입고일</label>
-                    <input type="date" name="receiving_date" id="rawBasicEditReceivingDate">
-                </div>
-                <div class="form-group">
-                    <label>자호</label>
-                    <input type="text" name="ja_ho" id="rawBasicEditJaHo">
-                </div>
-                <div class="form-group">
-                    <label>총재고(속)</label>
-                    <input type="number" name="total_stock" id="rawBasicEditTotalStock" min="0" step="0.01">
-                </div>
-                <div class="form-group">
-                    <label>현재고(속)</label>
-                    <input type="number" name="current_stock" id="rawBasicEditCurrentStock" min="0" step="0.01">
-                </div>
-            </div>
-            <div style="text-align:right;margin-top:1rem;">
-                <button type="button" class="btn btn-secondary" onclick="closeRawBasicEditModal()">취소</button>
-                <button type="submit" class="btn">저장</button>
-            </div>
-        </form>
-    </div>
-</div>
-<!-- 입고 모달 --><div id="receiveModal" class="modal" style="display:none;">
-    <div class="modal-content" style="max-width:500px;margin:10% auto;background:white;padding:2rem;border-radius:12px;">
-        <h2><span id="receiveName"></span> 입고</h2>
-        <form method="POST" action="/raw-materials/update-stock">
-            <input type="hidden" name="raw_material_id" id="receiveId">
-            <input type="hidden" name="log_type" value="receive">
-            
-            <div class="form-group">
-                <label>현재 재고</label>
-                <input type="text" id="receiveCurrentStock" readonly style="background:#f0f0f0;">
-            </div>
-            
-            <div class="form-group">
-                <label>입고 수량(속) *</label>
-                <input type="number" name="receive_quantity" id="receiveQty" step="0.01" required onchange="calcReceiveTotal()">
-            </div>
-            
-            <div class="form-group">
-                <label>입고 후 재고</label>
-                <input type="text" id="receiveNewStock" readonly style="background:#e8f5e9;font-weight:bold;">
-            </div>
-            
-            <div class="form-group">
-                <label>입고일</label>
-                <input type="hidden" name="receiving_date" id="receivingDate">
-                <input type="date" id="receivingDateDisplay" readonly disabled style="background:#f0f0f0;color:#475569;">
-            </div>
-            
-            <div class="form-group">
-                <label>자호</label>
-                <input type="text" name="ja_ho" id="receiveCarNumber" readonly style="background:#f0f0f0;">
-            </div>
-            
-            <div class="form-group">
-                <label>鍮꾧퀬</label>
-                <textarea name="note" rows="2" placeholder="입고 관련 메모"></textarea>
-            </div>
-            
-            <input type="hidden" name="current_stock" id="receiveHiddenStock">
-            
-            <div style="text-align:right;">
-                <button type="button" class="btn btn-secondary" onclick="closeModals()">취소</button>
-                <button type="submit" class="btn">입고 처리</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- 반출 모달 -->
-<div id="exportModal" class="modal" style="display:none;">
-    <div class="modal-content" style="max-width:500px;margin:10% auto;background:white;padding:2rem;border-radius:12px;">
-        <h2><span id="exportName"></span> 반출</h2>
-        <form method="POST" action="/raw-materials/update-stock">
-            <input type="hidden" name="raw_material_id" id="exportId">
-            <input type="hidden" name="log_type" value="export">
-            
-            <div class="form-group">
-                <label>현재 재고</label>
-                <input type="text" id="exportCurrentStock" readonly style="background:#f0f0f0;">
-            </div>
-            
-            <div class="form-group">
-                <label>반출 수량(속) *</label>
-                <input type="number" name="export_quantity" id="exportQty" step="0.01" required onchange="calcExportTotal()">
-            </div>
-            
-            <div class="form-group">
-                <label>반출 후 재고</label>
-                <input type="text" id="exportNewStock" readonly style="background:#fff3e0;font-weight:bold;">
-            </div>
-            
-            <div class="form-group">
-                <label>반출 사유 *</label>
-                <select name="export_reason" required>
-                    <option value="">선택</option>
-                    <option value="타공장 이동">타공장 이동</option>
-                    <option value="폐기">폐기</option>
-                    <option value="반품">반품</option>
-                    <option value="기타">기타</option>
-                </select>
-            </div>
-            
-            <div class="form-group">
-                <label>자호</label>
-                <input type="text" id="exportCarNumber" readonly style="background:#f0f0f0;">
-            </div>
-            
-            <div class="form-group">
-                <label>상세 사유</label>
-                <textarea name="note" rows="2" placeholder="반출 상세 내용" required></textarea>
-            </div>
-            
-            <input type="hidden" name="current_stock" id="exportHiddenStock">
-            
-            <div style="text-align:right;">
-                <button type="button" class="btn btn-secondary" onclick="closeModals()">취소</button>
-                <button type="submit" class="btn btn-danger">반출 처리</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- 재고 조정 모달 -->
-<div id="adjustModal" class="modal" style="display:none;">
-    <div class="modal-content" style="max-width:500px;margin:10% auto;background:white;padding:2rem;border-radius:12px;">
-        <h2><span id="adjustName"></span> 재고 조정</h2>
-        <form method="POST" action="/raw-materials/update-stock">
-            <input type="hidden" name="raw_material_id" id="adjustId">
-            <input type="hidden" name="log_type" value="adjustment">
-            
-            <div class="form-group">
-                <label>현재 재고(속)</label>
-                <input type="number" name="current_stock" id="adjustStock" step="0.01" required>
-            </div>
-            
-            <div class="form-group">
-                <label>조정 사유</label>
-                <textarea name="note" rows="2" placeholder="실사 재고 조사, 오류 수정"></textarea>
-            </div>
-            
-            <div style="text-align:right;">
-                <button type="button" class="btn btn-secondary" onclick="closeModals()">취소</button>
-                <button type="submit" class="btn">저장</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- 濡쒓렇 紐⑤떖 -->
-<div id="rawChecksheetModal" class="modal" style="display:none;">
-    <div class="modal-content" style="width:min(96vw,1400px);height:min(94vh,1080px);margin:1.5vh auto;background:white;padding:1rem 1rem 1.1rem;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
-            <h2 style="margin:0;">원초 점검표 미리보기</h2>
-            <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
-                <button type="button" class="btn btn-small" style="background:#2563eb;" onclick="printRawChecksheet()">A4 출력</button>
-                <button type="button" class="btn btn-secondary btn-small" onclick="closeRawChecksheetModal()">닫기</button>
-            </div>
-        </div>
-        <iframe id="rawChecksheetFrame" title="원초 점검표 미리보기" style="width:100%;flex:1;border:1px solid #dbe5f0;border-radius:10px;background:#fff;"></iframe>
-    </div>
-</div>
-
-<div id="logsModal" class="modal" style="display:none;">
-    <div class="modal-content" style="max-width:900px;margin:5% auto;background:white;padding:2rem;border-radius:12px;max-height:80vh;overflow-y:auto;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;">
-            <h2><span id="logsName"></span> 사용 로그</h2>
-            <button type="button" class="btn btn-secondary btn-small" onclick="closeModals()">닫기</button>
-        </div>
-        <div id="logsContent">
-            <p style="text-align:center;padding:2rem;color:#999;">로딩중...</p>
-        </div>
-    </div>
-</div>
-
-<div id="rawCodeGuideModal" class="modal" style="display:none;">
-    <div class="modal-content" style="max-width:1100px;margin:5% auto;background:white;padding:1.25rem;border-radius:12px;max-height:84vh;overflow-y:auto;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.9rem;">
-            <div>
-                <h2 style="margin:0;">대표코드 원초 가이드</h2>
-                <p class="raw-code-guide-note">원초 등록 전에 기존 대표코드와 최근 등록 기준값을 확인하는 참고용 화면입니다. 여기서는 조회만 가능하며 자동 선택이나 등록은 되지 않습니다.</p>
-            </div>
-            <button type="button" class="btn btn-secondary btn-small" onclick="closeRawCodeGuideModal()">닫기</button>
-        </div>
-        <div class="raw-code-guide-table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>대표코드</th>
-                        <th>원초명</th>
-                        <th>1박스당 속수</th>
-                        <th>최근 사용 제품명</th>
-                    </tr>
-                </thead>
-                <tbody id="rawCodeGuideTableBody">
-                    <tr><td colspan="4" class="raw-code-guide-empty">불러오는 중..</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-
-<script id="rawCodeProfilesData" type="application/json">{{ raw_code_profiles_json|safe }}</script>
-<script>
-const RAW_CODE_PROFILES = (() => {
-    const el = document.getElementById('rawCodeProfilesData');
-    if (!el) return [];
-    try { return JSON.parse(el.textContent || '[]'); } catch (_) { return []; }
-})();
-let rawAddMode = 'new';
-const RAW_ADD_WIZARD_TEXT = {
-    existingBadge: '권장',
-    existingTitle: '기존 등록 원초 선택',
-    existingDesc: '기존 코드 원초를 선택하면 마지막 등록값을 자동으로 가져옵니다. 총재고와 현재고만 비워 두고, 가져온 값은 모두 수정 가능합니다.',
-    newTitle: '신규 원초 등록',
-    newDesc: '처음 등록하는 원초라면 이 항목을 선택합니다. 기존 방식 그대로 원초 정보를 직접 입력해서 등록합니다.',
-    pickerHint: '이미 등록된 원초 코드를 먼저 선택한 뒤 다음으로 진행하세요.',
-    cancel: '취소',
-    next: '다음',
-    selectGuide: '등록된 원초 코드를 먼저 선택하세요.',
-    newGuide: '신규 원초 정보를 입력하세요. 처음 등록하는 원초라면 새 코드로 등록하면 됩니다.',
-    existingGuide: '불러온 마지막 등록값을 확인하고 필요한 항목만 수정해서 등록하세요. 총재고와 현재고는 이번 입고 수량으로 입력하면 됩니다.',
-    existingSelectAlert: '먼저 기존 원초 코드를 선택하세요.'
-};
-
-function normalizeRawAddWizardText(){
-    const choiceButtons = document.querySelectorAll('.raw-add-choice');
-    const existingButton = choiceButtons[0];
-    const newButton = choiceButtons[1];
-    if(existingButton){
-        const badge = existingButton.querySelector('.raw-add-badge');
-        const title = existingButton.querySelector('.raw-add-choice-title');
-        const desc = existingButton.querySelector('.raw-add-choice-desc');
-        if(badge) badge.textContent = RAW_ADD_WIZARD_TEXT.existingBadge;
-        if(title) title.textContent = RAW_ADD_WIZARD_TEXT.existingTitle;
-        if(desc) desc.textContent = RAW_ADD_WIZARD_TEXT.existingDesc;
-    }
-    if(newButton){
-        const title = newButton.querySelector('.raw-add-choice-title');
-        const desc = newButton.querySelector('.raw-add-choice-desc');
-        if(title) title.textContent = RAW_ADD_WIZARD_TEXT.newTitle;
-        if(desc) desc.textContent = RAW_ADD_WIZARD_TEXT.newDesc;
-    }
-    const hint = document.querySelector('.raw-add-hint');
-    if(hint) hint.textContent = RAW_ADD_WIZARD_TEXT.pickerHint;
-    const backButton = document.querySelector('.raw-add-back-btn');
-    if(backButton) backButton.textContent = RAW_ADD_WIZARD_TEXT.cancel;
-    const nextButton = document.querySelector('.raw-add-next-btn');
-    if(nextButton) nextButton.textContent = RAW_ADD_WIZARD_TEXT.next;
-}
-
-function setRawAddWizardStep(step){
-    const isEntry = step === 'entry';
-    document.getElementById('rawAddChoicePanel')?.toggleAttribute('hidden', isEntry);
-    document.getElementById('rawAddEntryPanel')?.toggleAttribute('hidden', !isEntry);
-    document.getElementById('rawAddStepSelect')?.classList.toggle('active', !isEntry);
-    document.getElementById('rawAddStepEntry')?.classList.toggle('active', isEntry);
-}
-
-function setRawAddEntryState(isReady){
-    const fields = document.getElementById('rawAddFieldsGrid');
-    const submit = document.getElementById('rawAddSubmitRow');
-    if(fields) fields.toggleAttribute('hidden', !isReady);
-    if(submit) submit.toggleAttribute('hidden', !isReady);
-}
-
-function resetRawAddForm(){
-    const form = document.querySelector('#addForm form');
-    if(form) form.reset();
-    const codeSelect = document.getElementById('existingCodeSelect');
-    if(codeSelect) codeSelect.value = '';
-    const totalEl = document.getElementById('add_total_stock');
-    const currentEl = document.getElementById('add_current_stock');
-    if(totalEl) totalEl.value = '';
-    if(currentEl) currentEl.value = '';
-}
-
-function openRawAddWizard(){
-    const addForm = document.getElementById('addForm');
-    if(addForm) addForm.style.display = 'block';
-    rawAddMode = 'new';
-    normalizeRawAddWizardText();
-    resetRawAddForm();
-    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
-    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
-    document.getElementById('rawAddEntryGuide').textContent = '등록된 원초 코드를 먼저 선택하세요.';
-    document.getElementById('rawAddEntryGuide').textContent = RAW_ADD_WIZARD_TEXT.selectGuide;
-    setRawAddEntryState(false);
-    setRawAddWizardStep('select');
-}
-
-function closeRawAddWizard(){
-    const addForm = document.getElementById('addForm');
-    if(addForm) addForm.style.display = 'none';
-    rawAddMode = 'new';
-    resetRawAddForm();
-    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
-    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
-    setRawAddEntryState(false);
-    setRawAddWizardStep('select');
-}
-
-function chooseExistingRawCode(){
-    rawAddMode = 'existing';
-    normalizeRawAddWizardText();
-    resetRawAddForm();
-    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
-    document.querySelector('.raw-add-choice')?.classList.add('active');
-    document.getElementById('rawAddExistingPicker')?.removeAttribute('hidden');
-    setRawAddWizardStep('select');
-}
-
-function chooseNewRawCode(){
-    rawAddMode = 'new';
-    normalizeRawAddWizardText();
-    resetRawAddForm();
-    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
-    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
-    document.querySelectorAll('.raw-add-choice')[1]?.classList.add('active');
-    document.getElementById('rawAddEntryGuide').textContent = '신규 원초 정보를 입력하세요. 처음 등록하는 원초라면 새 코드로 등록하면 됩니다.';
-    document.getElementById('rawAddEntryGuide').textContent = RAW_ADD_WIZARD_TEXT.newGuide;
-    setRawAddEntryState(true);
-    setRawAddWizardStep('entry');
-}
-
-function backToRawCodeChoice(){
-    rawAddMode = 'new';
-    normalizeRawAddWizardText();
-    resetRawAddForm();
-    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
-    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
-    document.getElementById('rawAddEntryGuide').textContent = '등록된 원초 코드를 먼저 선택하세요.';
-    document.getElementById('rawAddEntryGuide').textContent = RAW_ADD_WIZARD_TEXT.selectGuide;
-    setRawAddEntryState(false);
-    setRawAddWizardStep('select');
-}
-
-function cancelExistingRawCodeChoice(){
-    rawAddMode = 'new';
-    normalizeRawAddWizardText();
-    resetRawAddForm();
-    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
-    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
-}
-
-function goToExistingRawEntry(){
-    const codeSelect = document.getElementById('existingCodeSelect');
-    const selectedCode = (codeSelect?.value || '').trim();
-    if(!selectedCode){
-        alert('먼저 기존 원초 코드를 선택하세요.');
-        alert(RAW_ADD_WIZARD_TEXT.existingSelectAlert);
-        codeSelect?.focus();
-        return;
-    }
-    applyRawCodeProfile(selectedCode);
-    document.getElementById('rawAddEntryGuide').textContent = '불러온 마지막 값을 확인하고 필요한 항목을 수정한 뒤 등록하세요. 총재고와 현재고는 새 입고 수량으로 입력하면 됩니다.';
-    document.getElementById('rawAddEntryGuide').textContent = RAW_ADD_WIZARD_TEXT.existingGuide;
-    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
-    setRawAddEntryState(true);
-    setRawAddWizardStep('entry');
-}
-
-function applyRawCodeProfile(code){
-    const selectedCode = (code || '').trim();
-    const nameEl = document.getElementById('add_name');
-    const supplierEl = document.getElementById('add_supplier_name');
-    const codeEl = document.getElementById('add_code');
-    const sheetsEl = document.getElementById('add_sheets_per_sok');
-    const dateEl = document.getElementById('add_receiving_date');
-    const jaHoEl = document.getElementById('add_ja_ho');
-    const totalEl = document.getElementById('add_total_stock');
-    const currentEl = document.getElementById('add_current_stock');
-    if(!codeEl || !nameEl || !supplierEl || !sheetsEl || !dateEl || !jaHoEl || !totalEl || !currentEl) return;
-
-    if(!selectedCode){
-        codeEl.value = '';
-        nameEl.value = '';
-        supplierEl.value = '';
-        sheetsEl.value = '';
-        dateEl.value = '';
-        jaHoEl.value = '';
-        totalEl.value = '';
-        currentEl.value = '';
-        return;
-    }
-
-    const p = RAW_CODE_PROFILES.find(x => (x.code || '').trim() === selectedCode);
-    codeEl.value = selectedCode;
-    if(!p) return;
-
-    nameEl.value = p.name || '';
-    supplierEl.value = p.supplier_name || '';
-    sheetsEl.value = p.sheets_per_sok || '';
-    dateEl.value = p.receiving_date || '';
-    jaHoEl.value = p.ja_ho || '';
-    totalEl.value = '';
-    currentEl.value = '';
-}
-
-function renderRawCodeGuideRows(){
-    const tbody = document.getElementById('rawCodeGuideTableBody');
-    if(!tbody) return;
-    if(!Array.isArray(RAW_CODE_PROFILES) || RAW_CODE_PROFILES.length === 0){
-        tbody.innerHTML = '<tr><td colspan="4" class="raw-code-guide-empty">등록 이력이 있는 대표코드가 없습니다.</td></tr>';
-        return;
-    }
-    tbody.innerHTML = RAW_CODE_PROFILES.map((profile) => {
-        const code = escapeHtml((profile.code || '').trim() || '-');
-        const name = escapeHtml((profile.name || '').trim() || '-');
-        const sheets = escapeHtml(String(profile.sheets_per_sok ?? ''));
-        const productNames = escapeHtml((profile.product_names || '').trim() || '미등록');
-        return `
-            <tr>
-                <td><span class="raw-code-guide-code">${code}</span></td>
-                <td>${name}</td>
-                <td>${sheets || '-'}</td>
-                <td>${productNames}</td>
-            </tr>
-        `;
-    }).join('');
-}
-
-function openRawCodeGuideModal(){
-    renderRawCodeGuideRows();
-    const modal = document.getElementById('rawCodeGuideModal');
-    if(modal) modal.style.display = 'block';
-}
-
-function closeRawCodeGuideModal(){
-    const modal = document.getElementById('rawCodeGuideModal');
-    if(modal) modal.style.display = 'none';
-}
-
-function formatRawIntegratedNumber(value){
-    const number = Number(value || 0);
-    return Number.isFinite(number) ? number.toLocaleString('ko-KR', {maximumFractionDigits: 2}) : '-';
-}
-
-function renderRawIntegratedSearchRows(rows){
-    const body = document.getElementById('rawIntegratedSearchBody');
-    const summary = document.getElementById('rawIntegratedSearchSummary');
-    if(!body || !summary) return;
-    summary.textContent = `전체 ${Number(rows?.length || 0).toLocaleString('ko-KR')}건`;
-    if(!rows || !rows.length){
-        body.innerHTML = '<tr><td colspan="12" style="text-align:center;color:#94a3b8;padding:1.5rem;">조건에 맞는 원초가 없습니다.</td></tr>';
-        return;
-    }
-    body.innerHTML = rows.map((row) => {
-        const isDone = row.usage_status === 'done';
-        const statusText = isDone ? '사용완료' : '사용 중';
-        const doneDate = isDone ? escapeHtml(row.done_date || '-') : '-';
-        const name = escapeHtml(row.name || '-');
-        return `
-            <tr style="cursor:pointer;" onclick="openRawIntegratedDetail(${Number(row.id) || 0})" title="클릭하여 원초 상세 보기">
-                <td><span class="raw-integrated-status ${isDone ? 'done' : 'active'}">${statusText}</span></td>
-                <td>${escapeHtml(row.workplace || '-')}</td>
-                <td><strong>${name}</strong></td>
-                <td>${escapeHtml(row.code || '-')}</td>
-                <td>${row.supplier_name ? `<span class="raw-supplier-badge"><span>공급처</span> ${escapeHtml(row.supplier_name)}</span>` : '-'}</td>
-                <td>${escapeHtml(row.receiving_date || '-')}</td>
-                <td>${escapeHtml(row.ja_ho || '-')}</td>
-                <td>${formatRawIntegratedNumber(row.total_stock)}</td>
-                <td><strong>${formatRawIntegratedNumber(row.current_stock)}</strong></td>
-                <td>${formatRawIntegratedNumber(row.used_quantity)}</td>
-                <td>${doneDate}</td>
-                <td><button type="button" class="btn btn-small raw-integrated-checksheet-btn" onclick="event.stopPropagation(); openRawChecksheet(${Number(row.id) || 0});">점검표</button></td>
-            </tr>`;
-    }).join('');
-}
-
-function selectRawIntegratedStatus(status){
-    const statusInput = document.getElementById('rawIntegratedSearchStatus');
-    if(statusInput) statusInput.value = status;
-    document.querySelectorAll('.raw-integrated-status-tab').forEach((button) => {
-        button.classList.toggle('active', button.dataset.status === status);
-    });
-    runRawIntegratedSearch();
-}
-
-function toggleRawIntegratedWorkplaceFilter(enabled){
-    const select = document.getElementById('rawIntegratedWorkplaceSelect');
-    if(!select) return;
-    select.classList.toggle('visible', enabled);
-    if(!enabled) select.value = 'all';
-}
-
-async function runRawIntegratedSearch(){
-    const field = document.getElementById('rawIntegratedSearchField')?.value || 'all';
-    const keyword = document.getElementById('rawIntegratedSearchKeyword')?.value.trim() || '';
-    const status = document.getElementById('rawIntegratedSearchStatus')?.value || 'all';
-    const allWorkplaces = Boolean(document.getElementById('rawIntegratedAllWorkplaces')?.checked);
-    const searchWorkplace = allWorkplaces ? (document.getElementById('rawIntegratedWorkplaceSelect')?.value || 'all') : 'all';
-    const summary = document.getElementById('rawIntegratedSearchSummary');
-    if(summary) summary.textContent = '통합 원초를 조회하고 있습니다...';
-    try {
-        const params = new URLSearchParams({field, keyword, status, all_workplaces: allWorkplaces ? '1' : '0', search_workplace: searchWorkplace});
-        const response = await fetch(`/raw-materials/integrated-search?${params.toString()}`, {
-            headers: {'X-Requested-With': 'XMLHttpRequest'},
-        });
-        if(!response.ok) throw new Error('통합 검색 요청에 실패했습니다.');
-        const payload = await response.json();
-        if(!payload.ok) throw new Error(payload.message || '통합 검색에 실패했습니다.');
-        renderRawIntegratedSearchRows(payload.rows || []);
-    } catch (error) {
-        console.error(error);
-        if(summary) summary.textContent = '통합 검색 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.';
-    }
-}
-
-function clearRawIntegratedSearchView(){
-    const field = document.getElementById('rawIntegratedSearchField');
-    const keyword = document.getElementById('rawIntegratedSearchKeyword');
-    const status = document.getElementById('rawIntegratedSearchStatus');
-    const summary = document.getElementById('rawIntegratedSearchSummary');
-    const body = document.getElementById('rawIntegratedSearchBody');
-    if(field) field.value = 'all';
-    if(keyword) keyword.value = '';
-    if(status) status.value = 'all';
-    document.querySelectorAll('.raw-integrated-status-tab').forEach((button) => button.classList.toggle('active', button.dataset.status === 'all'));
-    if(summary) summary.textContent = '검색 조건을 설정한 뒤 검색 버튼을 눌러주세요.';
-    const allWorkplaces = document.getElementById('rawIntegratedAllWorkplaces');
-    if(allWorkplaces) allWorkplaces.checked = false;
-    toggleRawIntegratedWorkplaceFilter(false);
-    if(body) body.innerHTML = '<tr><td colspan="12"><div class="raw-integrated-empty"><div class="raw-integrated-empty-icon">⌕</div><strong>원초를 통합 검색해보세요</strong><span>코드, 원초명, 공급처, 자호 또는 입고일로 검색할 수 있습니다.</span></div></td></tr>';
-}
-
-function openRawIntegratedSearchModal(preserveResults = false){
-    const modal = document.getElementById('rawIntegratedSearchModal');
-    if(!modal) return;
-    if(!preserveResults) clearRawIntegratedSearchView();
-    modal.style.display = 'block';
-    setTimeout(() => document.getElementById('rawIntegratedSearchKeyword')?.focus(), 0);
-}
-
-function closeRawIntegratedSearchModal(){
-    const modal = document.getElementById('rawIntegratedSearchModal');
-    if(modal) modal.style.display = 'none';
-}
-
-function openRawIntegratedDetail(rawMaterialId){
-    if(!rawMaterialId) return;
-    closeRawIntegratedSearchModal();
-    openRawLotModal(rawMaterialId, true);
-}
-
-function resetRawIntegratedSearch(){
-    const field = document.getElementById('rawIntegratedSearchField');
-    const keyword = document.getElementById('rawIntegratedSearchKeyword');
-    const status = document.getElementById('rawIntegratedSearchStatus');
-    if(field) field.value = 'all';
-    if(keyword) keyword.value = '';
-    if(status) status.value = 'all';
-    document.querySelectorAll('.raw-integrated-status-tab').forEach((button) => {
-        button.classList.toggle('active', button.dataset.status === 'all');
-    });
-    runRawIntegratedSearch();
-}
-
-const CURRENT_WORKPLACE = '{{ current_workplace or "all" }}';
-let rawDoneDates = [];
-let rawSelectedDoneDate = '';
-let rawSelectedDoneMonth = '';
-let rawSelectedDoneScope = '';
-let initialRawSelectedTab = 'active';
-let rawActivityWorkplace = CURRENT_WORKPLACE || 'all';
-const SERVER_TODAY_ISO = {{ server_today|tojson }};
-let doneCalendarAnchor = new Date();
-
-function hydrateRawMaterialsStateFromDom(root = document){
-    const pageRoot = root.querySelector('#rawMaterialsPageRoot');
-    if(!pageRoot) return;
-    initialRawSelectedTab = pageRoot.dataset.selectedTab || 'active';
-    rawSelectedDoneDate = pageRoot.dataset.selectedDoneDate || '';
-    rawSelectedDoneMonth = pageRoot.dataset.selectedDoneMonth || '';
-    rawSelectedDoneScope = pageRoot.dataset.selectedDoneScope || '';
-    try {
-        rawDoneDates = JSON.parse(pageRoot.dataset.doneDates || '[]');
-    } catch (error) {
-        rawDoneDates = [];
-    }
-    doneCalendarAnchor = rawSelectedDoneDate
-        ? new Date(`${rawSelectedDoneDate}T00:00:00`)
-        : (rawSelectedDoneMonth ? new Date(`${rawSelectedDoneMonth}-01T00:00:00`) : (rawDoneDates.length ? new Date(`${rawDoneDates[0]}T00:00:00`) : new Date()));
-}
-
-function getDoneMonthKey(){
-    return rawSelectedDoneMonth || `${doneCalendarAnchor.getFullYear()}-${String(doneCalendarAnchor.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function replaceRawMaterialsUrl(params){
-    const query = params.toString();
-    const url = query ? `/raw-materials?${query}` : '/raw-materials';
-    window.history.replaceState(null, '', url);
-}
-
-async function updateRawMaterialsView(url){
-    const response = await fetch(url, {
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest',
-        },
-    });
-    if(!response.ok){
-        throw new Error('원초 관리 데이터를 불러오지 못했습니다.');
-    }
-    const html = await response.text();
-    const parser = new DOMParser();
-    const nextDoc = parser.parseFromString(html, 'text/html');
-    const nextRoot = nextDoc.querySelector('#rawMaterialsPageRoot');
-    const currentRoot = document.querySelector('#rawMaterialsPageRoot');
-    if(!nextRoot || !currentRoot){
-        throw new Error('원초 관리 화면을 갱신하지 못했습니다.');
-    }
-    currentRoot.outerHTML = nextRoot.outerHTML;
-    hydrateRawMaterialsStateFromDom(document);
-}
-
-function syncRawFilterHiddenFields(tab){
-    const tabInput = document.getElementById('rawListFilterTab');
-    const doneDateInput = document.getElementById('rawListDoneDate');
-    const doneKindInput = document.getElementById('rawListDoneKind');
-    const doneScopeInput = document.getElementById('rawListDoneScope');
-    const doneMonthInput = document.getElementById('rawListDoneMonth');
-    const isDone = tab === 'done';
-    if(tabInput){
-        tabInput.value = tab;
-    }
-    if(doneDateInput){
-        doneDateInput.disabled = !isDone;
-    }
-    if(doneKindInput){
-        doneKindInput.disabled = !isDone;
-    }
-    if(doneScopeInput){
-        doneScopeInput.disabled = !isDone;
-    }
-    if(doneMonthInput){
-        doneMonthInput.disabled = !isDone;
-    }
-}
-
-function syncTabUi(tab){
-    document.getElementById('pane_active').style.display = tab==='active' ? '' : 'none';
-    document.getElementById('pane_done').style.display = tab==='done' ? '' : 'none';
-    document.getElementById('tab_active').classList.toggle('active', tab==='active');
-    document.getElementById('tab_done').classList.toggle('active', tab==='done');
-    syncRawFilterHiddenFields(tab);
-    const resetLink = document.getElementById('rawListFilterReset');
-    if(resetLink){
-        resetLink.href = `/raw-materials?tab=${encodeURIComponent(tab)}`;
-    }
-}
-
-function switchTab(tab){
-    const nextTab = tab === 'done' ? 'done' : 'active';
-    const params = new URLSearchParams(window.location.search);
-    params.set('tab', nextTab);
-    if(nextTab === 'done'){
-        params.delete('raw_name');
-        params.delete('raw_search_keyword');
-        params.delete('raw_search_field');
-    }
-    if(nextTab === 'done'){
-        if(!params.get('done_scope')){
-            params.set('done_scope', rawSelectedDoneScope || 'month');
-        }
-        if(!params.get('done_month')){
-            params.set('done_month', getDoneMonthKey());
-        }
-    }
-    window.location.href = `/raw-materials?${params.toString()}`;
-}
-
-function filterActiveRawName(rawName){
-    const params = new URLSearchParams(window.location.search);
-    params.set('tab', 'active');
-    params.delete('done_date');
-    params.delete('raw_search_keyword');
-    params.delete('raw_search_field');
-    if(rawName){
-        params.set('raw_name', rawName);
-    } else {
-        params.delete('raw_name');
-    }
-    window.location.href = `/raw-materials?${params.toString()}`;
-}
-
-document.addEventListener('DOMContentLoaded', function(){
-    normalizeRawAddWizardText();
-    hydrateRawMaterialsStateFromDom(document);
-    renderDoneCalendar();
-});
-
-let currentStock = 0;
-
-function buildDoneCalendarUrl(dateStr){
-    const params = new URLSearchParams(window.location.search);
-    params.set('tab', 'done');
-    if(dateStr){
-        params.set('done_date', dateStr);
-        params.set('done_month', dateStr.slice(0, 7));
-        params.set('done_scope', 'month');
-    } else {
-        params.delete('done_date');
-        params.set('done_month', `${doneCalendarAnchor.getFullYear()}-${String(doneCalendarAnchor.getMonth() + 1).padStart(2, '0')}`);
-        params.set('done_scope', 'month');
-    }
-    return `/raw-materials?${params.toString()}`;
-}
-
-function applyDoneKindFilter(kind){
-    const params = new URLSearchParams(window.location.search);
-    params.set('tab', 'done');
-    if(kind && kind !== 'all'){
-        params.set('done_kind', kind);
-    } else {
-        params.delete('done_kind');
-    }
-    params.delete('done_date');
-    if((params.get('done_scope') || '') !== 'all'){
-        params.set('done_scope', 'month');
-    }
-    params.set('done_month', `${doneCalendarAnchor.getFullYear()}-${String(doneCalendarAnchor.getMonth() + 1).padStart(2, '0')}`);
-    const nextUrl = `/raw-materials?${params.toString()}`;
-    replaceRawMaterialsUrl(params);
-    updateRawMaterialsView(nextUrl)
-        .then(() => {
-            syncTabUi('done');
-            renderDoneCalendar();
-        })
-        .catch((error) => {
-            console.error(error);
-            window.location.href = nextUrl;
-        });
-}
-
-function applyDoneDateFilter(dateStr){
-    const params = new URLSearchParams(window.location.search);
-    params.set('tab', 'done');
-    if(dateStr){
-        params.set('done_date', dateStr);
-        params.set('done_month', dateStr.slice(0, 7));
-        params.set('done_scope', 'month');
-    } else {
-        params.delete('done_date');
-        params.set('done_scope', 'month');
-        params.set('done_month', `${doneCalendarAnchor.getFullYear()}-${String(doneCalendarAnchor.getMonth() + 1).padStart(2, '0')}`);
-    }
-    const nextUrl = `/raw-materials?${params.toString()}`;
-    replaceRawMaterialsUrl(params);
-    updateRawMaterialsView(nextUrl)
-        .then(() => {
-            syncTabUi('done');
-            renderDoneCalendar();
-        })
-        .catch((error) => {
-            console.error(error);
-            window.location.href = nextUrl;
-        });
-}
-
-function moveDoneCalendarMonth(delta){
-    doneCalendarAnchor = new Date(doneCalendarAnchor.getFullYear(), doneCalendarAnchor.getMonth() + delta, 1);
-    const params = new URLSearchParams(window.location.search);
-    params.set('tab', 'done');
-    params.delete('done_date');
-    params.set('done_scope', 'month');
-    params.set('done_month', `${doneCalendarAnchor.getFullYear()}-${String(doneCalendarAnchor.getMonth() + 1).padStart(2, '0')}`);
-    const nextUrl = `/raw-materials?${params.toString()}`;
-    replaceRawMaterialsUrl(params);
-    updateRawMaterialsView(nextUrl)
-        .then(() => {
-            syncTabUi('done');
-            renderDoneCalendar();
-        })
-        .catch((error) => {
-            console.error(error);
-            window.location.href = nextUrl;
-        });
-}
-
-function renderDoneCalendar(){
-    const grid = document.getElementById('doneCalendarGrid');
-    const label = document.getElementById('doneCalendarLabel');
-    if(!grid || !label) return;
-    if(!rawDoneDates.length){
-        grid.innerHTML = '<div style="grid-column:1 / -1;text-align:center;color:#94a3b8;padding:1rem 0;">완료 이력 날짜가 없습니다.</div>';
-        label.textContent = '';
-        return;
-    }
-    const dateSet = new Set(rawDoneDates);
-    const year = doneCalendarAnchor.getFullYear();
-    const month = doneCalendarAnchor.getMonth();
-    label.textContent = `${year}년 ${String(month + 1).padStart(2, '0')}월`;
-    const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
-    const firstDay = new Date(year, month, 1);
-    const lastDate = new Date(year, month + 1, 0).getDate();
-    const startWeekday = firstDay.getDay();
-    let html = weekdays.map(day => `<div class="done-calendar-weekday">${day}</div>`).join('');
-    for(let i = 0; i < startWeekday; i += 1){
-        html += '<div class="done-calendar-day empty"></div>';
-    }
-    for(let day = 1; day <= lastDate; day += 1){
-        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-        const hasHistory = dateSet.has(dateStr);
-        const activeClass = rawSelectedDoneDate === dateStr ? ' active' : '';
-        if(hasHistory){
-            html += `<button type="button" class="done-calendar-day has-history${activeClass}" onclick="applyDoneDateFilter('${dateStr}')">${day}</button>`;
-        } else {
-            html += `<div class="done-calendar-day">${day}</div>`;
-        }
-    }
-    grid.innerHTML = html;
-}
-
-// ?ㅻ뒛 ?좎쭨瑜?YYYY-MM-DD ?뺤떇?쇰줈
-function getTodayDate() {
-    if (SERVER_TODAY_ISO) {
-        return SERVER_TODAY_ISO;
-    }
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-}
-
-function openRawBasicEditModal(button){
-    if(!button) return;
-    const id = button.dataset.rawId || '';
-    document.getElementById('rawBasicEditId').value = id;
-    document.getElementById('rawBasicEditName').value = button.dataset.rawName || '';
-    document.getElementById('rawBasicEditCode').value = button.dataset.rawCode || '';
-    document.getElementById('rawBasicEditSupplier').value = button.dataset.rawSupplier || '';
-    document.getElementById('rawBasicEditSheets').value = button.dataset.rawSheets || '';
-    document.getElementById('rawBasicEditReceivingDate').value = button.dataset.rawReceiving || '';
-    document.getElementById('rawBasicEditJaHo').value = button.dataset.rawJaHo || '';
-    document.getElementById('rawBasicEditTotalStock').value = button.dataset.rawTotalStock || '';
-    document.getElementById('rawBasicEditCurrentStock').value = button.dataset.rawCurrentStock || '';
-    document.getElementById('rawBasicEditModal').style.display = 'block';
-}
-
-function closeRawBasicEditModal(){
-    const modal = document.getElementById('rawBasicEditModal');
-    if(modal) modal.style.display = 'none';
-}
-
-function validateRawBasicEditForm(){
-    const totalStock = Number(document.getElementById('rawBasicEditTotalStock')?.value || 0);
-    const currentStock = Number(document.getElementById('rawBasicEditCurrentStock')?.value || 0);
-    if(totalStock < 0 || currentStock < 0){
-        alert('총재고와 현재고는 0 이상으로 입력해 주세요.');
-        return false;
-    }
-    if(currentStock > totalStock){
-        alert('현재고는 총재고보다 클 수 없습니다.');
-        return false;
-    }
-    return true;
-}
-
-function showReceive(id,name,stock,carNumber,receivingDate){
-    currentStock = stock;
-    document.getElementById('receiveId').value=id;
-    document.getElementById('receiveName').textContent=name;
-    document.getElementById('receiveCurrentStock').value=stock.toFixed(2)+' 속';
-    document.getElementById('receiveQty').value='';
-    document.getElementById('receiveNewStock').value='';
-    document.getElementById('receiveHiddenStock').value='';
-    const fixedReceivingDate = receivingDate || getTodayDate();
-    document.getElementById('receivingDate').value=fixedReceivingDate;
-    const receivingDateDisplay = document.getElementById('receivingDateDisplay');
-    if(receivingDateDisplay) receivingDateDisplay.value = fixedReceivingDate;
-    document.getElementById('receiveCarNumber').value=carNumber||'-';
-    document.getElementById('receiveModal').style.display='block';
-}
-
-function calcReceiveTotal(){
-    const qty = parseFloat(document.getElementById('receiveQty').value) || 0;
-    const newStock = currentStock + qty;
-    document.getElementById('receiveNewStock').value=newStock.toFixed(2)+' 속';
-    document.getElementById('receiveHiddenStock').value=newStock;
-}
-
-function showExport(id,name,stock,carNumber){
-    currentStock = stock;
-    document.getElementById('exportId').value=id;
-    document.getElementById('exportName').textContent=name;
-    document.getElementById('exportCurrentStock').value=stock.toFixed(2)+' 속';
-    document.getElementById('exportQty').value='';
-    document.getElementById('exportNewStock').value='';
-    document.getElementById('exportHiddenStock').value='';
-    document.getElementById('exportCarNumber').value=carNumber||'-';
-    document.getElementById('exportModal').style.display='block';
-}
-
-function calcExportTotal(){
-    const qty = parseFloat(document.getElementById('exportQty').value) || 0;
-    const newStock = currentStock - qty;
-    document.getElementById('exportNewStock').value=newStock.toFixed(2)+' 속';
-    document.getElementById('exportHiddenStock').value=newStock;
-}
-
-function showAdjust(id,name,stock){
-    alert('원초 조정 기능은 제거되었습니다.');
-}
-
-function openRawChecksheet(rawMaterialId){
-    const modal = document.getElementById('rawChecksheetModal');
-    const frame = document.getElementById('rawChecksheetFrame');
-    if(!modal || !frame) return;
-    frame.src = `/raw-materials/${rawMaterialId}/checksheet-preview`;
-    modal.style.display = 'block';
-}
-
-function closeRawChecksheetModal(){
-    const modal = document.getElementById('rawChecksheetModal');
-    const frame = document.getElementById('rawChecksheetFrame');
-    if(modal) modal.style.display = 'none';
-    if(frame) frame.src = 'about:blank';
-}
-
-function printRawChecksheet(){
-    const frame = document.getElementById('rawChecksheetFrame');
-    if(frame && frame.contentWindow){
-        frame.contentWindow.focus();
-        frame.contentWindow.print();
-    }
-}
-
-document.addEventListener('DOMContentLoaded', function(){
-    document.querySelectorAll('button[onclick*="openRawChecksheet("]').forEach((btn) => {
-        btn.classList.add('raw-checksheet-btn-enhanced');
-    });
-});
-
-function showLogs(id,name){
-    document.getElementById('logsName').textContent=name;
-    document.getElementById('logsModal').style.display='block';
-    
-    fetch(`/raw-materials/${id}/logs-data`)
-        .then(r=>r.json())
-        .then(data=>{
-            const html = data.logs.length > 0 ? `
-                <table style="width:100%;">
-                    <thead>
-                        <tr>
-                            <th>일시</th>
-                            <th>유형</th>
-                            <th>수량</th>
-                            <th>내용</th>
-                            <th>담당자</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${data.logs.map(log=>`
-                            <tr>
-                                <td>${log.created_at}</td>
-                                <td><span class="badge ${log.type==='production'?'badge-warning':log.type==='receive'?'badge-success':log.type==='export'?'badge-danger':'badge-info'}">${log.type_text}</span></td>
-                                <td style="color:${log.quantity>0?'#27ae60':'#e74c3c'};font-weight:bold;">${log.quantity>0?'+':''}${log.quantity.toFixed(2)} 속</td>
-                                <td>${log.note||'-'}</td>
-                                <td>${log.created_by||'-'}</td>
-                            </tr>
-                        `).join('')}
-                    </tbody>
-                </table></div>
-            ` : '<p style="text-align:center;padding:2rem;color:#999;">로그가 없습니다.</p>';
-            document.getElementById('logsContent').innerHTML=html;
-        })
-        .catch(err=>{
-            document.getElementById('logsContent').innerHTML='<p style="color:#e74c3c;text-align:center;">로그를 불러오는데 실패했습니다.</p>';
-        });
-}
-
-function closeModals(){
-    document.querySelectorAll('.modal').forEach(m=>m.style.display='none');
-}
-
-function closeRawActivityModal(){
-    const modal = document.getElementById('rawActivityModal');
-    if(modal) modal.style.display='none';
-}
-
-function setRawActivityWorkplace(wp, skipReload){
-    rawActivityWorkplace = CURRENT_WORKPLACE || wp || 'all';
-    if(skipReload) return;
-    searchRawActivityByDate();
-}
-
-function getTodayIsoDate(){
-    if (SERVER_TODAY_ISO) {
-        return SERVER_TODAY_ISO;
-    }
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-}
-
-function escapeHtml(v){
-    return String(v || '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
-}
-
-let currentRawLotId = null;
-let rawLotReturnToIntegratedSearch = false;
-
-function closeRawLotModal(){
-    const modal = document.getElementById('rawLotDetailModal');
-    if(modal) modal.style.display = 'none';
-    rawLotReturnToIntegratedSearch = false;
-    const backButton = document.getElementById('rawLotBackToSearchBtn');
-    if(backButton) backButton.classList.remove('visible');
-}
-
-function returnToRawIntegratedSearch(){
-    const modal = document.getElementById('rawLotDetailModal');
-    if(modal) modal.style.display = 'none';
-    rawLotReturnToIntegratedSearch = false;
-    const backButton = document.getElementById('rawLotBackToSearchBtn');
-    if(backButton) backButton.classList.remove('visible');
-    openRawIntegratedSearchModal(true);
-}
-
-function switchRawDetailPanel(type){
-    const lotsPanel = document.getElementById('rawLotsPanel');
-    const usagePanel = document.getElementById('rawUsagePanel');
-    const receivePanel = document.getElementById('rawReceivePanel');
-    const lotsBtn = document.getElementById('rawTabLotsBtn');
-    const usageBtn = document.getElementById('rawTabUsageBtn');
-    const receiveBtn = document.getElementById('rawTabReceiveBtn');
-    [lotsPanel, usagePanel, receivePanel].forEach(panel => panel && panel.classList.remove('active'));
-    [lotsBtn, usageBtn, receiveBtn].forEach(btn => btn && btn.classList.remove('active'));
-    if(type === 'usage'){
-        if(usagePanel) usagePanel.classList.add('active');
-        if(usageBtn) usageBtn.classList.add('active');
-        return;
-    }
-    if(type === 'receive'){
-        if(receivePanel) receivePanel.classList.add('active');
-        if(receiveBtn) receiveBtn.classList.add('active');
-        return;
-    }
-    if(lotsPanel) lotsPanel.classList.add('active');
-    if(lotsBtn) lotsBtn.classList.add('active');
-}
-
-function setRawLotInputsEditable(lotId, editable){
-    const ids = [
-        `raw_lot_receiving_${lotId}`,
-        `raw_lot_car_number_${lotId}`,
-        `raw_lot_sheets_${lotId}`,
-        `raw_lot_total_${lotId}`,
-        `raw_lot_current_${lotId}`,
-    ];
-    ids.forEach((id) => {
-        const el = document.getElementById(id);
-        if(el) el.disabled = !editable;
-    });
-}
-
-function renderRawLotRows(lots){
-    const tbody = document.getElementById('rawLotTableBody');
-    if(!tbody) return;
-    if(!lots || lots.length === 0){
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#64748b;">등록된 로트가 없습니다.</td></tr>';
-        return;
-    }
-    tbody.innerHTML = lots.map((lot) => {
-        const usedQty = Number(lot.used_quantity || 0);
-        return `
-        <tr class="raw-lot-row">
-            <td><span class="lot-code">${escapeHtml(lot.lot || '-')}</span></td>
-            <td><input class="raw-lot-field raw-lot-field-date" type="date" id="raw_lot_receiving_${lot.id}" value="${lot.receiving_date || ''}" disabled></td>
-            <td><input class="raw-lot-field" type="text" id="raw_lot_car_number_${lot.id}" value="${escapeHtml(lot.car_number || '')}" disabled></td>
-            <td><input class="raw-lot-field raw-lot-field-number" type="number" step="0.01" id="raw_lot_sheets_${lot.id}" value="${Number(lot.sheets_per_sok || 0)}" disabled></td>
-            <td><input class="raw-lot-field raw-lot-field-number" type="number" step="0.01" id="raw_lot_total_${lot.id}" value="${Number(lot.total_stock || 0)}" disabled></td>
-            <td><input class="raw-lot-field raw-lot-field-number raw-lot-field-current" type="number" step="0.01" id="raw_lot_current_${lot.id}" value="${Number(lot.current_stock || 0)}" disabled></td>
-            <td class="raw-lot-used-qty">${usedQty.toFixed(1)}</td>
-            <td><button type="button" class="btn btn-small raw-lot-edit-btn" id="raw_lot_edit_btn_${lot.id}" data-mode="view" onclick="toggleRawLotEdit(${lot.id})">수정</button></td>
-        </tr>`;
-    }).join('');
-}
-
-function renderRawUsageLogs(logs){
-    const tbody = document.getElementById('rawUsageLogTableBody');
-    const totalEl = document.getElementById('rd_usage_total_qty');
-    if(!tbody) return;
-    if(totalEl) totalEl.textContent = '0.0';
-    if(!logs || logs.length === 0){
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;">사용 로그가 없습니다.</td></tr>';
-        return;
-    }
-    const totalQty = logs.reduce((sum, log) => sum + Number(log.quantity || 0), 0);
-    if(totalEl) totalEl.textContent = totalQty.toFixed(1);
-    tbody.innerHTML = logs.map(log => `
-        <tr>
-            <td>${log.production_id ? `<a href="/production/${log.production_id}" style="color:#2563eb;font-weight:700;text-decoration:none;">${(log.log_date || '-').toString().slice(0,10)}</a>` : (log.log_date || '-').toString().slice(0,10)}</td>
-            <td>${escapeHtml(log.product_name || '-')}</td>
-            <td>${Number(log.quantity || 0).toFixed(1)}</td>
-            <td>${(log.receiving_date || '-').toString().slice(0,10)}</td>
-            <td>${escapeHtml(log.car_number || '-')}</td>
-            <td>${escapeHtml(log.note || '-')}</td>
-        </tr>
-    `).join('');
-}
-
-function renderRawReceiveLogs(logs){
-    const tbody = document.getElementById('rawReceiveLogTableBody');
-    if(!tbody) return;
-    if(!logs || logs.length === 0){
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#64748b;">입고 로그가 없습니다.</td></tr>';
-        return;
-    }
-    tbody.innerHTML = logs.map(log => `
-        <tr>
-            <td>${(log.receive_date || '-').toString().slice(0,10)}</td>
-            <td>${Number(log.quantity || 0).toFixed(1)}</td>
-            <td>${escapeHtml(log.car_number || '-')}</td>
-            <td>${escapeHtml(log.note || '-')}</td>
-        </tr>
-    `).join('');
-}
-
-async function loadRawLotDetail(rawMaterialId){
-    let payload;
-    try{
-        const res = await fetch(`/raw-materials/${rawMaterialId}/detail`);
-        payload = await res.json();
-    } catch (err){
-        alert('원초 상세 정보를 불러오지 못했습니다.');
-        return;
-    }
-    if(!payload.ok){
-        alert(payload.message || '원초 상세 조회에 실패했습니다.');
-        return;
-    }
-    const rd = payload.raw_material || {};
-    document.getElementById('rd_name').textContent = rd.name || '-';
-    document.getElementById('rd_code').textContent = rd.code || '-';
-    document.getElementById('rd_workplace').textContent = rd.workplace || '-';
-    document.getElementById('rd_total_stock').textContent = Number(rd.total_stock_sum || 0).toFixed(1);
-    document.getElementById('rd_current_stock').textContent = Number(rd.current_stock_sum || 0).toFixed(1);
-    renderRawLotRows(payload.lots || []);
-    renderRawUsageLogs(payload.usage_logs || []);
-    renderRawReceiveLogs(payload.receive_logs || []);
-}
-
-async function openRawLotModal(rawMaterialId, returnToIntegratedSearch = false){
-    currentRawLotId = rawMaterialId;
-    rawLotReturnToIntegratedSearch = returnToIntegratedSearch;
-    const backButton = document.getElementById('rawLotBackToSearchBtn');
-    if(backButton) backButton.classList.toggle('visible', returnToIntegratedSearch);
-    const modal = document.getElementById('rawLotDetailModal');
-    if(modal) modal.style.display = 'block';
-    switchRawDetailPanel('lots');
-    await loadRawLotDetail(rawMaterialId);
-}
-
-async function toggleRawLotEdit(lotId){
-    const btn = document.getElementById(`raw_lot_edit_btn_${lotId}`);
-    if(!btn) return;
-    const mode = btn.dataset.mode || 'view';
-    if(mode === 'view'){
-        setRawLotInputsEditable(lotId, true);
-        btn.dataset.mode = 'edit';
-        btn.textContent = '저장';
-        btn.classList.add('is-saving');
-        return;
-    }
-    await submitRawLotUpdate(lotId);
-}
-
-async function submitRawLotUpdate(lotId){
-    const formData = new FormData();
-    formData.append('receiving_date', document.getElementById(`raw_lot_receiving_${lotId}`).value);
-    formData.append('ja_ho', document.getElementById(`raw_lot_car_number_${lotId}`).value);
-    formData.append('sheets_per_sok', document.getElementById(`raw_lot_sheets_${lotId}`).value);
-    formData.append('total_stock', document.getElementById(`raw_lot_total_${lotId}`).value);
-    formData.append('current_stock', document.getElementById(`raw_lot_current_${lotId}`).value);
-    const res = await fetch(`/raw-material-lots/${lotId}/update`, { method: 'POST', body: formData });
-    const payload = await res.json();
-    if(!payload.ok){
-        alert(payload.message || '원초 로트 수정에 실패했습니다.');
-        return;
-    }
-    const btn = document.getElementById(`raw_lot_edit_btn_${lotId}`);
-    if(btn){
-        btn.dataset.mode = 'view';
-        btn.textContent = '수정';
-        btn.classList.remove('is-saving');
-    }
-    if(currentRawLotId){
-        await loadRawLotDetail(currentRawLotId);
-    }
-}
-
-async function loadRawActivityByDate(targetDate){
-    const tbody = document.getElementById('rawActivityTableBody');
-    const periodEl = document.getElementById('rawActivityPeriodText');
-    if(tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748b;">조회 중...</td></tr>';
-    try{
-        const url = `/raw-materials/activity?date=${encodeURIComponent(targetDate)}&wp=${encodeURIComponent(rawActivityWorkplace)}`;
-        const res = await fetch(url);
-        const payload = await res.json();
-        if(!payload.ok){
-            throw new Error(payload.message || '조회 실패');
-        }
-        if(periodEl){
-            periodEl.textContent = `조회 일자: ${payload.date}`;
-        }
-        const rows = payload.rows || [];
-        if(!rows.length){
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748b;">해당 일자 사용/입고/반출된 원초가 없습니다.</td></tr>';
-            return;
-        }
-        tbody.innerHTML = rows.map(r => {
-            const badge = r.is_period_received ? '<span style="margin-left:0.35rem;background:#e0f2fe;color:#0369a1;padding:0.12rem 0.4rem;border-radius:999px;font-size:0.72rem;font-weight:700;">신규입고</span>' : '';
-            return `
-            <tr>
-                <td><strong>${escapeHtml(r.name)}</strong>${badge}</td>
-                <td>${escapeHtml(r.receiving_date || '-')}</td>
-                <td>${escapeHtml(r.car_number || '-')}</td>
-                <td>${Number(r.current_stock || 0).toFixed(0)}속</td>
-                <td><strong>${Number(r.period_used_quantity || 0).toFixed(1)}속</strong></td>
-                <td><strong>${Number(r.period_export_quantity || 0).toFixed(1)}속</strong></td>
-                <td>${escapeHtml(r.product_names || '-')}</td>
-            </tr>`;
-        }).join('');
-    } catch (err){
-        if(periodEl) periodEl.textContent = '조회 일자: -';
-        if(tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#dc2626;">이력 조회 실패: ${escapeHtml(err.message || '오류')}</td></tr>`;
-    }
-}
-
-function searchRawActivityByDate(){
-    const input = document.getElementById('rawActDateInput');
-    const targetDate = (input && input.value) ? input.value : getTodayIsoDate();
-    if(input && !input.value){
-        input.value = targetDate;
-    }
-    loadRawActivityByDate(targetDate);
-}
-
-function moveRawActivityDate(deltaDays){
-    const input = document.getElementById('rawActDateInput');
-    const baseDate = (input && input.value)
-        ? new Date(`${input.value}T00:00:00`)
-        : new Date(`${getTodayIsoDate()}T00:00:00`);
-    if(Number.isNaN(baseDate.getTime())){
-        return;
-    }
-    baseDate.setDate(baseDate.getDate() + deltaDays);
-    const movedDate = `${baseDate.getFullYear()}-${String(baseDate.getMonth() + 1).padStart(2, '0')}-${String(baseDate.getDate()).padStart(2, '0')}`;
-    if(input){
-        input.value = movedDate;
-    }
-    loadRawActivityByDate(movedDate);
-}
-
-function loadTodayRawActivity(){
-    const input = document.getElementById('rawActDateInput');
-    const today = getTodayIsoDate();
-    if(input){
-        input.value = today;
-    }
-    loadRawActivityByDate(today);
-}
-
-function openRawActivityModal(){
-    const modal = document.getElementById('rawActivityModal');
-    if(!modal) return;
-    modal.style.display='block';
-    rawActivityWorkplace = CURRENT_WORKPLACE || 'all';
-    loadTodayRawActivity();
-}
-
-document.getElementById('rawActDateInput').addEventListener('change', function(){
-    if(this.value){
-        loadRawActivityByDate(this.value);
-    }
-});
-
-window.onclick=function(e){
-    if(e.target.classList.contains('modal')){
-        closeModals();
-    }
-}
-</script>
-
-<style>
 .modal{display:none;position:fixed;z-index:1000;left:0;top:0;width:100%;height:100%;background-color:rgba(0,0,0,0.4);}
 tr[onclick]{cursor:pointer;}
 tr[onclick]:hover{background:#f8f9fa;}
@@ -2688,4 +866,1870 @@ html[data-theme="dark"] .raw-code-actions > .btn.raw-checksheet-btn:hover{
   color:#fff !important;
 }
 </style>
+{% endblock %}
+{% block content %}
+{% from '_raw_stock_cards.html' import groups as raw_stock_cards %}
+{%- set _r = user.role if (user is defined and user.role) else ('admin' if (user is defined and user.is_admin) else 'readonly') -%}
+{%- set can_prod  = _r in ['admin','production'] -%}
+{%- set can_purch = _r in ['admin','purchase','logistics'] -%}
+{%- set can_raw   = _r in ['admin','rawmat'] -%}
+{%- set is_admin  = _r == 'admin' -%}
+{% if classic_raw_ui %}<h1 style="margin-bottom:1rem;">{{ "\uc6d0\ucd08 \uad00\ub9ac" }}</h1>{% endif %}
+
+{% if can_raw %}
+<div id="addForm" class="card" style="display:none;border:2px solid #667eea;margin-bottom:2rem;">
+    <div class="raw-add-header">
+        <h2>{{ "\uc6d0\ucd08 \ucd94\uac00" }}</h2>
+        <button type="button" class="btn btn-small raw-code-guide-btn" onclick="openRawCodeGuideModal()">대표코드 원초 가이드</button>
+    </div>
+    <form method="POST" action="/raw-materials/add">
+        <div class="raw-add-wizard">
+            <div class="raw-add-steps">
+                <div class="raw-add-step active" id="rawAddStepSelect"><span class="raw-add-step-num">1</span><span>원초 코드 선택</span></div>
+                <div class="raw-add-step" id="rawAddStepEntry"><span class="raw-add-step-num">2</span><span>원초 정보 입력</span></div>
+            </div>
+            <div id="rawAddChoicePanel" class="raw-add-panel">
+                <p class="raw-add-guide">이미 등록된 원초명이 있으면 <strong>동일한 코드</strong>를 사용해서 등록하세요. 같은 원초는 코드는 유지하고 입고일과 자호만 바꿔 이어서 등록하는 방식입니다.</p>
+                <div class="raw-add-choice-grid">
+                    <button type="button" class="raw-add-choice" onclick="chooseExistingRawCode()">
+                        <span class="raw-add-badge">권장</span>
+                        <span class="raw-add-choice-title">기존 등록 원초 선택</span>
+                        <span class="raw-add-choice-desc">기존 코드 원초를 선택하면 마지막 등록값을 자동으로 가져옵니다. 총재고와 현재고만 비워 두고, 가져온 값은 모두 수정 가능합니다.</span>
+                    </button>
+                    <button type="button" class="raw-add-choice" onclick="chooseNewRawCode()">
+                        <span class="raw-add-choice-title">신규 원초 등록</span>
+                        <span class="raw-add-choice-desc">처음 등록하는 원초라면 이 항목을 선택합니다. 기존 방식 그대로 원초 정보를 직접 입력해서 등록합니다.</span>
+                    </button>
+                </div>
+                <div id="rawAddExistingPicker" class="raw-add-existing-picker" hidden>
+                    <div class="raw-add-inline" style="margin-bottom:0;">
+                        <div class="form-group">
+                            <label>{{ "\ub4f1\ub85d \ucf54\ub4dc \uc120\ud0dd" }}</label>
+                            <select id="existingCodeSelect" onchange="applyRawCodeProfile(this.value)">
+                                <option value="">{{ "\uc120\ud0dd" }}</option>
+                                {% for p in raw_code_profiles %}
+                                <option value="{{ p.code }}">{{ p.code }} - {{ p.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <div class="raw-add-hint">이미 등록된 원초 코드를 먼저 선택한 뒤 다음으로 진행하세요.</div>
+                        </div>
+                        <div class="raw-add-inline-actions">
+                            <button type="button" class="btn btn-small raw-add-back-btn" onclick="cancelExistingRawCodeChoice()">취소</button>
+                            <button type="button" class="btn btn-small raw-add-next-btn" style="background:#2563eb;" onclick="goToExistingRawEntry()">다음</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="rawAddEntryPanel" class="raw-add-panel" hidden>
+                <p id="rawAddEntryGuide" class="raw-add-guide">등록할 원초 정보를 입력하세요.</p>
+                <div id="rawAddFieldsGrid" class="raw-add-fields-grid" hidden>
+                    <div class="form-group"><label>{{ "\uc6d0\ucd08\uba85 *" }}</label><input type="text" id="add_name" name="name" required placeholder="{{ "\uc608: \uacf1\ucc3d\ub3cc\uae40" }}"></div>
+                    <div class="form-group"><label for="add_supplier_name">공급처명</label><input type="text" id="add_supplier_name" name="supplier_name" placeholder="공급처명 입력 (선택)"></div>
+                    <div class="form-group"><label>{{ "\ucf54\ub4dc" }}</label><input type="text" id="add_code" name="code" placeholder="{{ "\uc608: RM00001" }}"></div>
+                    <div class="form-group"><label>{{ "1\ubc15\uc2a4\ub2f9 \uc18d\uc218 *" }}</label><input type="number" id="add_sheets_per_sok" name="sheets_per_sok" required placeholder="{{ "\uc608: 12" }}"><small style="color:#666;">{{ "1\ubc15\uc2a4 \uc0dd\uc0b0 \uc2dc \ud544\uc694\ud55c \uc18d\uc218" }}</small></div>
+                    <div class="form-group"><label>{{ "\uc785\uace0\uc77c" }}</label><input type="date" id="add_receiving_date" name="receiving_date"></div>
+                    <div class="form-group"><label>{{ "\uc790\ud638" }}</label><input type="text" id="add_ja_ho" name="ja_ho" placeholder="{{ "\uc608: 12\uac003456" }}"></div>
+                    <div class="form-group"><label>{{ "\ucd1d\uc7ac\uace0(\uc18d)" }}</label><input type="number" id="add_total_stock" name="total_stock" step="0.01" value=""></div>
+                    <div class="form-group"><label>{{ "\ud604\uc7ac\uace0(\uc18d)" }}</label><input type="number" id="add_current_stock" name="current_stock" step="0.01" value=""></div>
+                </div>
+            </div>
+        </div>
+        <div id="rawAddSubmitRow" class="raw-add-submit-row" hidden>
+            <button type="button" class="btn btn-secondary raw-add-back-btn" onclick="backToRawCodeChoice()">이전</button>
+            <button type="button" class="btn btn-secondary" onclick="closeRawAddWizard()">{{ "\ucde8\uc18c" }}</button>
+            <button type="submit" class="btn">{{ "\ucd94\uac00" }}</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+<div
+    id="rawMaterialsPageRoot"
+    {% if not classic_raw_ui %}class="raw-stock-view"{% endif %}
+    data-selected-tab="{{ selected_tab }}"
+    data-done-dates='{{ done_dates|tojson|forceescape }}'
+    data-selected-done-date="{{ selected_done_date or '' }}"
+    data-selected-done-month="{{ selected_done_month or '' }}"
+    data-selected-done-scope="{{ selected_done_scope or '' }}"
+>
+<div class="card">
+    {% if classic_raw_ui %}
+    <div class="raw-list-header">
+        <div class="raw-list-primary">
+            <h2>원초 목록</h2>
+        </div>
+        <div class="raw-list-actions">
+            <button type="button" class="btn btn-small btn-secondary" onclick="switchRawStockUi('{{ 'cards' if classic_raw_ui else 'classic' }}')">{{ '새 화면 사용' if classic_raw_ui else '기존 화면 사용' }}</button>
+            <button type="button" class="btn btn-small raw-integrated-search-btn" onclick="openRawIntegratedSearchModal()" title="사용 중·사용완료 원초를 전체 기간으로 검색합니다.">
+                <span class="raw-integrated-search-btn-icon" aria-hidden="true">⌕</span>
+                <span class="raw-integrated-search-btn-text"><span class="raw-integrated-search-btn-title">원초 통합 검색</span><span class="raw-integrated-search-btn-desc">사용 중 · 사용완료 전체 조회</span></span>
+            </button>
+            {% if can_raw %}<button class="btn btn-small raw-add-primary-btn" type="button" onclick="openRawAddWizard()"><span class="raw-add-primary-btn-icon" aria-hidden="true">+</span><span class="raw-add-primary-btn-text"><span class="raw-add-primary-btn-title">원초 추가</span><span class="raw-add-primary-btn-desc">새 원초 로트 등록</span></span></button>{% endif %}
+        </div>
+    </div>
+
+    {% else %}
+    {% include '_raw_overview.html' %}
+    {% endif %}
+    <div class="rs-controls">
+    <div class="tabs" aria-label="원초 상태">
+        {% if not classic_raw_ui %}
+        <button class="tab-btn {{ 'active' if selected_tab == 'all' }}" onclick="switchTab('all')" id="tab_all" type="button" aria-pressed="{{ 'true' if selected_tab == 'all' else 'false' }}">전체</button>
+        {% endif %}
+        <button class="tab-btn {% if selected_tab == 'active' %}active{% endif %}" onclick="switchTab('active')" id="tab_active" type="button" aria-pressed="{{ 'true' if selected_tab == 'active' else 'false' }}" >
+            사용 중
+            {% set cnt = active_raw_groups|length %}
+            <span class="cnt-badge">{{ cnt if classic_raw_ui else (active_raw_groups|sum(attribute='item_count')) }}</span>
+        </button>
+        <button class="tab-btn {% if selected_tab == 'done' %}active{% endif %}" onclick="switchTab('done')" id="tab_done" type="button" aria-pressed="{{ 'true' if selected_tab == 'done' else 'false' }}" >
+            사용완료
+            {% set cnt2 = done_raw_rows|length %}
+            <span class="cnt-badge" id="done_cnt">{{ cnt2 if classic_raw_ui else cnt2 }}</span>
+        </button>
+    </div>
+
+    <!-- ?ъ슜以???-->
+    <div id="rawLegacySearchArea" {% if classic_raw_ui %}hidden{% endif %}>
+        <form method="GET" action="/raw-materials" id="rawListFilterForm" class="raw-stock-search" onsubmit="submitRawStockSearch(event)">
+            <input type="hidden" name="tab" id="rawListFilterTab" value="{{ selected_tab }}">
+            <input type="hidden" name="done_scope" id="rawListDoneScope" value="{{ selected_done_scope or 'all' }}" {% if selected_tab != 'done' %}disabled{% endif %}>
+            <input type="hidden" name="done_month" id="rawListDoneMonth" value="{{ selected_done_month or '' }}" {% if selected_tab != 'done' %}disabled{% endif %}>
+            <input type="hidden" name="done_date" id="rawListDoneDate" value="{{ selected_done_date or '' }}" {% if selected_tab != 'done' %}disabled{% endif %}>
+            <input type="hidden" name="done_kind" id="rawListDoneKind" value="{{ selected_done_kind or 'all' }}" {% if selected_tab != 'done' %}disabled{% endif %}>
+            <div>
+                <label for="rawSearchField">&#xAC80;&#xC0C9; &#xAE30;&#xC900;</label>
+                <select id="rawSearchField" name="raw_search_field" aria-label="검색 기준">
+                    <option value="all" {% if selected_raw_search_field == 'all' %}selected{% endif %}>전체 항목</option>
+                    <option value="code" {% if selected_raw_search_field == 'code' %}selected{% endif %}>&#xCF54;&#xB4DC;</option>
+                    <option value="name" {% if selected_raw_search_field == 'name' %}selected{% endif %}>&#xC6D0;&#xCD08;&#xBA85;</option>
+                    <option value="supplier_name" {% if selected_raw_search_field == 'supplier_name' %}selected{% endif %}>공급처</option>
+                    <option value="car_number" {% if selected_raw_search_field == 'car_number' %}selected{% endif %}>&#xC790;&#xD638;</option>
+                    <option value="receiving_date" {% if selected_raw_search_field == 'receiving_date' %}selected{% endif %}>&#xC785;&#xACE0;&#xC77C;</option>
+                </select>
+            </div>
+            <div>
+                <label for="rawNameFilter">&#xC6D0;&#xCD08; &#xC885;&#xB958;</label>
+                <select id="rawNameFilter" name="raw_name">
+                    <option value="">&#xC804;&#xCCB4; &#xC6D0;&#xCD08;</option>
+                    {% for raw_name in raw_name_options %}
+                    <option value="{{ raw_name }}" {% if selected_raw_name == raw_name %}selected{% endif %}>{{ raw_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="rawSearchKeyword">원초 검색</label>
+                <input id="rawSearchKeyword" type="text" name="raw_search_keyword" class="search-input" placeholder="자호, 공급처, 입고일, 코드 검색" value="{{ raw_search_keyword or '' }}">
+            </div>
+            <div>
+                <button type="submit" class="btn btn-small">검색</button>
+                <a href="/raw-materials?tab={{ selected_tab }}" id="rawListFilterReset" onclick="openRawStockLink(event)" class="btn btn-small btn-secondary">&#xCD08;&#xAE30;&#xD654;</a>
+            </div>
+        </form>
+    </div>
+
+    </div>
+    <div id="pane_active" {% if selected_tab == 'done' %}style="display:none;"{% endif %}>
+    {% if classic_raw_ui %}
+    <div class="raw-name-filter-bar">
+        <span class="raw-name-filter-label">보유 원초</span>
+        <div class="raw-name-filter-tabs">
+            <button type="button" class="raw-name-filter-tab {% if not selected_raw_name %}active{% endif %}" onclick="filterActiveRawName('')">전체</button>
+            {% for raw_name in active_raw_name_tabs %}
+            <button type="button" class="raw-name-filter-tab tone-{{ loop.index0 % 6 }} {% if selected_raw_name == raw_name %}active{% endif %}" onclick="filterActiveRawName({{ raw_name|tojson|forceescape }})"><span class="raw-name-tab-dot" aria-hidden="true"></span>{{ raw_name }}</button>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+    {% if not classic_raw_ui %}
+        {% if selected_tab != 'done' %}{{ raw_stock_cards(visible_groups, false, can_raw, request.full_path) }}{% endif %}
+    {% else %}
+    {% if active_raw_groups %}
+    <div class="raw-code-groups">
+        {% for group in active_raw_groups %}
+        <section class="raw-code-card tone-{{ group.color_index }}">
+            <div class="raw-code-card-head">
+                <div class="raw-code-heading">
+                    <div class="raw-code-chip">{{ group.code }}</div>
+                    <h3>{{ group.name }}</h3>
+                    <p>{{ group.item_count }}개 로트 묶음</p>
+                </div>
+                <div class="raw-code-summary">
+                    <div><span>총재고</span><strong>{{ "{:,}".format(group.total_stock_sum|int) }}속</strong></div>
+                    <div class="is-current"><span>현재고</span><strong>{{ "{:,}".format(group.current_stock_sum|int) }}속</strong></div>
+                    <div><span>사용량</span><strong>{{ "{:,}".format(group.used_quantity_sum|int) }}속</strong></div>
+                </div>
+            </div>
+            <div class="raw-code-items">
+                {% for rm in group['items'] %}
+                <article class="raw-code-item stock-{{ rm.stock_color }}" onclick="showLogs({{ rm.id }},'{{ rm.name|e }}')">
+                    <div class="raw-code-item-main row-layout">
+                        <div class="raw-code-item-top row-layout">
+                            <div class="raw-item-identity">
+                                <strong class="raw-item-name"><a href="#" class="raw-name-link" onclick="event.stopPropagation(); openRawLotModal({{ rm.id }}); return false;">{{ rm.name }}</a></strong>
+                                <span class="raw-lot-badge">자호 {{ rm.car_number or '-' }}</span>
+                            </div>
+                            <div class="raw-item-inline-meta">
+                                <span class="raw-inline-meta">입고일 {{ rm.receiving_date or '-' }}</span>
+                                {% if rm.supplier_name %}<span class="raw-supplier-badge"><span>공급처</span> {{ rm.supplier_name }}</span>{% endif %}
+                                <span class="raw-inline-meta">1박스당 {{ rm.sheets_per_sok }}속</span>
+                            </div>
+                        </div>
+                        <div class="raw-current-hero {{ rm.stock_color }}">
+                            <span class="raw-current-hero-label">현재고</span>
+                            <strong class="raw-current-hero-value" style="color:{{ rm.current_stock_text_color }};">{{ "{:,}".format(rm.current_stock_value|int) }}속</strong>
+                            <div class="raw-current-hero-meta">
+                                <span>잔량 {{ rm.stock_percent }}%</span>
+                                <span>{% if rm.stock_color == 'danger' %}빠른 확인 필요{% elif rm.stock_color == 'warn' %}보충 주의{% else %}재고 양호{% endif %}</span>
+                            </div>
+                        </div>
+                        <div class="raw-code-metrics raw-code-metrics-secondary">
+                            <div class="raw-metric"><span>총재고</span><strong>{{ "{:,}".format(rm.total_stock_value|int) }}속</strong></div>
+                            <div class="raw-metric"><span>사용량</span><strong>{{ "{:,}".format(rm.used_quantity_value|int) }}속</strong></div>
+                        </div>
+                        <div class="raw-progress-row compact">
+                            <div class="raw-progress-bar">
+                                <div class="raw-progress-fill {{ rm.stock_color }}" style="width:{{ rm.stock_percent }}%;"></div>
+                            </div>
+                            <span>{{ rm.stock_percent }}%</span>
+                        </div>
+                    </div>
+                    <div class="raw-code-actions" onclick="event.stopPropagation()">
+                        {% if can_raw %}
+                        <button class="btn btn-small" onclick="showReceive({{ rm.id }},'{{ rm.name }}',{{ rm.current_stock }},'{{ rm.car_number or "" }}','{{ rm.receiving_date or "" }}')">입고</button>
+                        <button class="btn btn-small" onclick="showExport({{ rm.id }},'{{ rm.name }}',{{ rm.current_stock }},'{{ rm.car_number or "" }}')">반출</button>
+                        <button type="button" class="btn btn-small btn-secondary" data-raw-id="{{ rm.id }}" data-raw-name="{{ rm.name }}" data-raw-code="{{ rm.code or '' }}" data-raw-supplier="{{ rm.supplier_name or '' }}" data-raw-sheets="{{ rm.sheets_per_sok or 0 }}" data-raw-receiving="{{ rm.receiving_date or '' }}" data-raw-ja-ho="{{ rm.car_number or '' }}" data-raw-total-stock="{{ rm.total_stock or 0 }}" data-raw-current-stock="{{ rm.current_stock or 0 }}" onclick="openRawBasicEditModal(this)">수정</button>
+                        <button class="btn btn-small" style="background:#2563eb;" onclick="openRawChecksheet({{ rm.id }}); return false;">점검표</button>
+                        <form method="POST" action="/raw-materials/{{ rm.id }}/delete" onsubmit="return confirm('{{ rm.name }}을(를) 삭제하시겠습니까?\n\n생산 기록이나 사용 항목이 있으면 삭제할 수 없습니다.\nBOM에 등록되어 있으면 BOM에서도 자동으로 제거됩니다.')">
+                            <button type="submit" class="btn btn-small raw-delete-btn">삭제</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+    {% else %}<p style="text-align:center;color:#999;padding:2rem;">사용중인 원초가 없습니다.</p>{% endif %}
+    {% endif %}
+    </div>
+    <div id="pane_done" {% if selected_tab != 'done' %}style="display:none;"{% endif %}>
+
+    <div class="done-calendar">
+        <div class="done-calendar-head">
+            <div>
+                <div class="done-calendar-title">완료 기간 및 유형</div>
+                {% if not classic_raw_ui %}
+                <div class="raw-stock-meta">{{ selected_done_date or ('전체 기간' if selected_done_scope == 'all' else selected_done_month) }} · {{ done_raw_rows|length }}개 로트</div>
+                {% endif %}
+            </div>
+            <div class="done-calendar-nav">
+                <select aria-label="완료 유형" id="doneKindFilter" style="padding:0.4rem 0.55rem;border:1px solid #dbe2ea;border-radius:10px;background:#fff;" onchange="applyDoneKindFilter(this.value)">
+                    <option value="all" {% if selected_done_kind == 'all' %}selected{% endif %}>전체</option>
+                    <option value="production" {% if selected_done_kind == 'production' %}selected{% endif %}>사용완료</option>
+                    <option value="export" {% if selected_done_kind == 'export' %}selected{% endif %}>반출 완료</option>
+                </select>
+                <input type="date" aria-label="완료일" id="doneDateFilter" class="done-calendar-date-input" value="{{ selected_done_date or '' }}" onchange="applyDoneDateFilter(this.value)">
+                <button type="button" class="btn btn-small btn-secondary" aria-label="이전 달" onclick="moveDoneCalendarMonth(-1)">◀</button>
+                <strong id="doneCalendarLabel" style="min-width:120px;text-align:center;color:#0f172a;"></strong>
+                <button type="button" class="btn btn-small btn-secondary" aria-label="다음 달" onclick="moveDoneCalendarMonth(1)">▶</button>
+                <a href="/raw-materials?tab=done&done_scope=all{% if selected_done_kind and selected_done_kind != 'all' %}&done_kind={{ selected_done_kind|urlencode }}{% endif %}{% if raw_search_keyword %}&raw_search_keyword={{ raw_search_keyword|urlencode }}{% endif %}{% if selected_raw_search_field and selected_raw_search_field != 'all' %}&raw_search_field={{ selected_raw_search_field|urlencode }}{% endif %}{% if selected_raw_name %}&raw_name={{ selected_raw_name|urlencode }}{% endif %}" class="btn btn-small btn-secondary" onclick="openRawStockLink(event)">전체 기간</a>
+            </div>
+        </div>
+        {% if not classic_raw_ui %}<details id="rawDoneCalendarDisclosure"><summary>달력에서 날짜 선택</summary>{% endif %}
+        <div id="doneCalendarGrid" class="done-calendar-grid"></div>
+        {% if not classic_raw_ui %}</details>{% endif %}
+    </div>
+    {% if not classic_raw_ui %}
+        {% if selected_tab == 'done' %}{{ raw_stock_cards(visible_groups, true, can_raw, request.full_path) }}{% endif %}
+    {% else %}
+    {% if done_raw_rows %}
+    <div class="table-container"><table><thead><tr><th>원초명</th><th>코드</th><th>공급처</th><th>1박스당 속수</th><th>입고일</th><th>자호</th><th>총재고</th><th>완료일</th><th>완료사유</th><th>관리</th></tr></thead>
+    <tbody>{% for rm in done_raw_rows %}
+    <tr style="cursor:pointer;opacity:0.7;" onclick="showLogs({{ rm.id }},'{{ rm.name|e }}')">
+        <td>
+            <strong>
+                <a href="#" class="raw-name-link" onclick="event.stopPropagation(); openRawLotModal({{ rm.id }}); return false;">{{ rm.name }}</a>
+            </strong>
+        </td>
+        <td>{{ rm.code or '-' }}</td>
+        <td>{% if rm.supplier_name %}<span class="raw-supplier-badge"><span>공급처</span> {{ rm.supplier_name }}</span>{% else %}-{% endif %}</td>
+        <td>{{ rm.sheets_per_sok }}속/box</td>
+        <td>{{ rm.receiving_date or '-' }}</td>
+        <td>{{ rm.car_number or '-' }}</td>
+        <td>{{ rm.total_stock|int }}속</td>
+        <td>
+            <div>{{ rm.done_date or '-' }}</div>
+            {% if rm.done_kind == 'export' %}
+            <span style="background:#fff7ed;color:#c2410c;padding:0.2rem 0.5rem;border-radius:4px;font-size:0.75rem;">반출 완료</span>
+            {% else %}
+            <span style="background:#e8f5e9;color:#27ae60;padding:0.2rem 0.5rem;border-radius:4px;font-size:0.75rem;">사용완료</span>
+            {% endif %}
+        </td>
+        <td style="max-width:280px;white-space:normal;line-height:1.45;">{{ rm.done_note or '-' }}</td>
+        <td onclick="event.stopPropagation()">
+            {% if can_raw %}
+            <button type="button" class="btn btn-small btn-secondary" data-raw-id="{{ rm.id }}" data-raw-name="{{ rm.name }}" data-raw-code="{{ rm.code or '' }}" data-raw-supplier="{{ rm.supplier_name or '' }}" data-raw-sheets="{{ rm.sheets_per_sok or 0 }}" data-raw-receiving="{{ rm.receiving_date or '' }}" data-raw-ja-ho="{{ rm.car_number or '' }}" data-raw-total-stock="{{ rm.total_stock or 0 }}" data-raw-current-stock="{{ rm.current_stock or 0 }}" onclick="openRawBasicEditModal(this)">수정</button>
+            <button class="btn btn-small" type="button" style="background:#2563eb;" onclick="openRawChecksheet({{ rm.id }}); return false;">점검표</button>
+            {% if rm.done_kind == 'export' and rm.export_log_id %}
+            <form method="POST" action="/raw-materials/{{ rm.id }}/export-cancel/{{ rm.export_log_id }}" style="display:inline;" onsubmit="return confirm('이 반출 완료 건을 취소할까요?\n반출 수량은 원초 재고로 원복됩니다.');">
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <button class="btn btn-small" type="submit" style="background:#f59e0b;">반출 취소</button>
+            </form>
+            {% endif %}
+            <button class="btn btn-small btn-secondary" type="button" disabled style="opacity:0.6;cursor:not-allowed;">삭제</button>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}</tbody></table></div>
+    {% else %}<p style="text-align:center;color:#999;padding:2rem;">사용완료 원초가 없습니다.</p>{% endif %}
+    {% endif %}
+</div>
+</div>
+{% if not classic_raw_ui %}<button type="button" class="rs-classic" onclick="switchRawStockUi('classic')">기존 화면 사용</button>{% endif %}
+</div>
+
+<!-- 캘린더와 분리된 전체 원초 통합 검색 모달 -->
+<div id="rawIntegratedSearchModal" class="modal" style="display:none;">
+    <div class="modal-content raw-integrated-modal" style="width:min(96vw,1280px);margin:4vh auto;padding:1.25rem;border-radius:16px;max-height:88vh;overflow-y:auto;">
+        <div class="raw-integrated-heading">
+            <div>
+                <h2 style="margin:0;">원초 통합 검색</h2>
+                <p style="margin:.35rem 0 0;color:#64748b;font-size:.9rem;">캘린더 기간과 관계없이 사용 중 및 사용완료 원초를 전체 조회합니다.</p>
+            </div>
+            <button type="button" class="btn btn-small btn-secondary" onclick="closeRawIntegratedSearchModal()">닫기</button>
+        </div>
+        <div class="raw-integrated-status-tabs" role="tablist" aria-label="원초 사용 상태">
+            <button type="button" class="raw-integrated-status-tab active" data-status="all" onclick="selectRawIntegratedStatus('all')">전체</button>
+            <button type="button" class="raw-integrated-status-tab" data-status="active" onclick="selectRawIntegratedStatus('active')">사용 중</button>
+            <button type="button" class="raw-integrated-status-tab" data-status="done" onclick="selectRawIntegratedStatus('done')">사용완료</button>
+        </div>
+        <form class="raw-integrated-search-controls" onsubmit="runRawIntegratedSearch(); return false;">
+            <div>
+                <label for="rawIntegratedSearchField">검색 기준</label>
+                <select id="rawIntegratedSearchField">
+                    <option value="all">전체</option>
+                    <option value="code">코드</option>
+                    <option value="name">원초명</option>
+                    <option value="supplier_name">공급처</option>
+                    <option value="ja_ho">자호</option>
+                    <option value="receiving_date">입고일</option>
+                </select>
+            </div>
+            <div class="raw-integrated-keyword">
+                <label for="rawIntegratedSearchKeyword">키워드</label>
+                <input id="rawIntegratedSearchKeyword" type="search" placeholder="코드, 원초명, 공급처, 자호 또는 입고일" autocomplete="off">
+            </div>
+            <input id="rawIntegratedSearchStatus" type="hidden" value="all">
+            <div class="raw-integrated-workplace-field">
+                <label for="rawIntegratedAllWorkplaces">검색 범위</label>
+                <div class="raw-integrated-workplace-control">
+                    <label class="raw-integrated-workplace-check" title="켜면 모든 작업장의 원초를 검색하고, 원하는 작업장만 다시 고를 수 있습니다.">
+                        <input id="rawIntegratedAllWorkplaces" type="checkbox" onchange="toggleRawIntegratedWorkplaceFilter(this.checked)">
+                        <span class="raw-integrated-workplace-switch" aria-hidden="true"></span><span class="raw-integrated-workplace-text">전체 작업장</span>
+                    </label>
+                    <select id="rawIntegratedWorkplaceSelect" class="raw-integrated-workplace-select" aria-label="작업장 선택">
+                        <option value="all">전체 작업장</option>
+                        {% for workplace_name in integrated_search_workplaces %}<option value="{{ workplace_name }}">{{ workplace_name }}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="raw-integrated-actions" style="display:flex;gap:.45rem;align-items:end;">
+                <button type="submit" class="btn btn-small">검색</button>
+                <button type="button" class="btn btn-small btn-secondary" onclick="resetRawIntegratedSearch()">초기화</button>
+            </div>
+        </form>
+        <div id="rawIntegratedSearchSummary" class="raw-integrated-search-summary">검색 조건을 설정한 뒤 검색 버튼을 눌러주세요.</div>
+        <div class="raw-integrated-result-wrap">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>상태</th><th>작업장</th><th>원초명</th><th>코드</th><th>공급처</th><th>입고일</th><th>자호</th><th>총재고</th><th>현재고</th><th>사용량</th><th>완료일</th><th>점검표</th></tr></thead>
+                <tbody id="rawIntegratedSearchBody"><tr><td colspan="12"><div class="raw-integrated-empty"><div class="raw-integrated-empty-icon">⌕</div><strong>원초를 통합 검색해보세요</strong><span>코드, 원초명, 공급처, 자호 또는 입고일로 검색할 수 있습니다.</span></div></td></tr></tbody>
+            </table>
+        </div>
+        </div>
+    </div>
+</div>
+
+<!-- 원초 사용/입고/반출 이력 모달 -->
+<div id="rawLotDetailModal" class="modal" style="display:none;">
+    <div class="modal-content raw-lot-modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+            <div class="raw-lot-title-block"><span class="raw-lot-title-icon" aria-hidden="true">▦</span><h2 style="margin:0;">원초 상세</h2></div>
+            <div style="display:flex;gap:.45rem;align-items:center;"><button type="button" class="btn btn-secondary btn-small raw-lot-back-btn" id="rawLotBackToSearchBtn" onclick="returnToRawIntegratedSearch()">← 검색 결과</button><button type="button" class="btn btn-secondary btn-small" onclick="closeRawLotModal()">닫기</button></div>
+        </div>
+        <div class="raw-lot-header-grid">
+            <div class="raw-lot-header-item"><span class="label">원초명</span><span class="value" id="rd_name">-</span></div>
+            <div class="raw-lot-header-item"><span class="label">&#xB300;&#xD45C; &#xCF54;&#xB4DC;</span><span class="value" id="rd_code">-</span></div>
+            <div class="raw-lot-header-item"><span class="label">작업장</span><span class="value" id="rd_workplace">-</span></div>
+            <div class="raw-lot-header-item"><span class="label">총재고 합계</span><span class="value" id="rd_total_stock">0</span></div>
+            <div class="raw-lot-header-item"><span class="label">현재고 합계</span><span class="value" id="rd_current_stock">0</span></div>
+        </div>
+        <div class="material-detail-tabs" style="margin-top:0.9rem;">
+            <button type="button" class="material-detail-tab active" id="rawTabLotsBtn" onclick="switchRawDetailPanel('lots')">로트 목록</button>
+            <button type="button" class="material-detail-tab" id="rawTabUsageBtn" onclick="switchRawDetailPanel('usage')">사용 로그</button>
+            <button type="button" class="material-detail-tab" id="rawTabReceiveBtn" onclick="switchRawDetailPanel('receive')">입고 로그</button>
+        </div>
+        <div id="rawLotsPanel" class="material-panel active">
+        <div class="raw-lot-section-heading">
+            <div><strong>로트별 재고 현황</strong><span>로트별 입고·자호·재고를 확인하고 필요한 항목만 수정할 수 있습니다.</span></div>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>로트</th>
+                        <th>입고일</th>
+                        <th>자호</th>
+                        <th>1박스당 속수</th>
+                        <th>총재고</th>
+                        <th>현재고</th>
+                        <th>사용량</th>
+                        <th>관리</th>
+                    </tr>
+                </thead>
+                <tbody id="rawLotTableBody"></tbody>
+            </table>
+        </div>
+        </div>
+        <div id="rawUsagePanel" class="material-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+                <p class="material-section-title" style="margin:0;">원초 사용 로그</p>
+                <div style="font-size:0.84rem;font-weight:900;color:#0f172a;">총 사용량 <span id="rd_usage_total_qty">0.0</span></div>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr><th>사용일</th><th>상품명</th><th>사용수량</th><th>입고일</th><th>자호</th><th>비고</th></tr>
+                    </thead>
+                    <tbody id="rawUsageLogTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+        <div id="rawReceivePanel" class="material-panel">
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr><th>입고일</th><th>입고수량</th><th>자호</th><th>비고</th></tr>
+                    </thead>
+                    <tbody id="rawReceiveLogTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="rawActivityModal" class="modal" style="display:none;">
+    <div class="modal-content" style="max-width:1100px;margin:5% auto;background:white;padding:1.25rem;border-radius:12px;max-height:84vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+            <h2 style="margin:0;">원초 사용/입고/반출 이력</h2>
+            <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
+                <button type="button" class="btn btn-small btn-secondary" onclick="moveRawActivityDate(-1)">◀</button>
+                <input type="date" id="rawActDateInput" style="padding:0.38rem 0.45rem;border:1px solid #cbd5e1;border-radius:8px;">
+                <button type="button" class="btn btn-small btn-secondary" onclick="moveRawActivityDate(1)">▶</button>
+                <button type="button" class="btn btn-small" style="background:#0f172a;" onclick="searchRawActivityByDate()">일자 검색</button>
+                <button type="button" class="btn btn-small btn-secondary" onclick="loadTodayRawActivity()">오늘</button>
+                <button type="button" class="btn btn-secondary btn-small" onclick="closeRawActivityModal()">닫기</button>
+            </div>
+        </div>
+        <p id="rawActivityPeriodText" style="margin:0 0 0.7rem;color:#64748b;font-size:0.86rem;">조회 일자: -</p>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>원초명</th>
+                        <th>입고일</th>
+                        <th>자호</th>
+                        <th>현재고</th>
+                        <th>사용량</th>
+                        <th>반출량</th>
+                        <th>생산 제품명</th>
+                    </tr>
+                </thead>
+                <tbody id="rawActivityTableBody">
+                    <tr><td colspan="7" style="text-align:center;color:#64748b;">조회 중...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="rawBasicEditModal" class="modal" style="display:none;">
+    <div class="modal-content" style="max-width:560px;margin:8% auto;background:white;padding:2rem;border-radius:12px;">
+        <h2 style="margin-top:0;">원초 기본 정보 수정</h2>
+        <form method="POST" action="/raw-materials/update-basic" onsubmit="return validateRawBasicEditForm()">
+            <input type="hidden" name="id" id="rawBasicEditId">
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.9rem 1rem;">
+                <div class="form-group" style="grid-column:span 2;">
+                    <label>원초명 *</label>
+                    <input type="text" name="name" id="rawBasicEditName" required>
+                </div>
+                <div class="form-group">
+                    <label>코드</label>
+                    <input type="text" name="code" id="rawBasicEditCode">
+                </div>
+                <div class="form-group">
+                    <label for="rawBasicEditSupplier">공급처명</label>
+                    <input type="text" name="supplier_name" id="rawBasicEditSupplier" placeholder="공급처명 입력 (선택)">
+                </div>
+                <div class="form-group">
+                    <label>1박스당 속수 *</label>
+                    <input type="number" name="sheets_per_sok" id="rawBasicEditSheets" min="0" step="0.01" required>
+                </div>
+                <div class="form-group">
+                    <label>입고일</label>
+                    <input type="date" name="receiving_date" id="rawBasicEditReceivingDate">
+                </div>
+                <div class="form-group">
+                    <label>자호</label>
+                    <input type="text" name="ja_ho" id="rawBasicEditJaHo">
+                </div>
+                <div class="form-group">
+                    <label>총재고(속)</label>
+                    <input type="number" name="total_stock" id="rawBasicEditTotalStock" min="0" step="0.01">
+                </div>
+                <div class="form-group">
+                    <label>현재고(속)</label>
+                    <input type="number" name="current_stock" id="rawBasicEditCurrentStock" min="0" step="0.01">
+                </div>
+            </div>
+            <div style="text-align:right;margin-top:1rem;">
+                <button type="button" class="btn btn-secondary" onclick="closeRawBasicEditModal()">취소</button>
+                <button type="submit" class="btn">저장</button>
+            </div>
+        </form>
+    </div>
+</div>
+<!-- 입고 모달 --><div id="receiveModal" class="modal" style="display:none;">
+    <div class="modal-content" style="max-width:500px;margin:10% auto;background:white;padding:2rem;border-radius:12px;">
+        <h2><span id="receiveName"></span> 입고</h2>
+        <form method="POST" action="/raw-materials/update-stock">
+            <input type="hidden" name="raw_material_id" id="receiveId">
+            <input type="hidden" name="log_type" value="receive">
+
+            <div class="form-group">
+                <label>현재 재고</label>
+                <input type="text" id="receiveCurrentStock" readonly style="background:#f0f0f0;">
+            </div>
+
+            <div class="form-group">
+                <label>입고 수량(속) *</label>
+                <input type="number" name="receive_quantity" id="receiveQty" step="0.01" required onchange="calcReceiveTotal()">
+            </div>
+
+            <div class="form-group">
+                <label>입고 후 재고</label>
+                <input type="text" id="receiveNewStock" readonly style="background:#e8f5e9;font-weight:bold;">
+            </div>
+
+            <div class="form-group">
+                <label>입고일</label>
+                <input type="hidden" name="receiving_date" id="receivingDate">
+                <input type="date" id="receivingDateDisplay" readonly disabled style="background:#f0f0f0;color:#475569;">
+            </div>
+
+            <div class="form-group">
+                <label>자호</label>
+                <input type="text" name="ja_ho" id="receiveCarNumber" readonly style="background:#f0f0f0;">
+            </div>
+
+            <div class="form-group">
+                <label>鍮꾧퀬</label>
+                <textarea name="note" rows="2" placeholder="입고 관련 메모"></textarea>
+            </div>
+
+            <input type="hidden" name="current_stock" id="receiveHiddenStock">
+
+            <div style="text-align:right;">
+                <button type="button" class="btn btn-secondary" onclick="closeModals()">취소</button>
+                <button type="submit" class="btn">입고 처리</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 반출 모달 -->
+<div id="exportModal" class="modal" style="display:none;">
+    <div class="modal-content" style="max-width:500px;margin:10% auto;background:white;padding:2rem;border-radius:12px;">
+        <h2><span id="exportName"></span> 반출</h2>
+        <form method="POST" action="/raw-materials/update-stock">
+            <input type="hidden" name="raw_material_id" id="exportId">
+            <input type="hidden" name="log_type" value="export">
+
+            <div class="form-group">
+                <label>현재 재고</label>
+                <input type="text" id="exportCurrentStock" readonly style="background:#f0f0f0;">
+            </div>
+
+            <div class="form-group">
+                <label>반출 수량(속) *</label>
+                <input type="number" name="export_quantity" id="exportQty" step="0.01" required onchange="calcExportTotal()">
+            </div>
+
+            <div class="form-group">
+                <label>반출 후 재고</label>
+                <input type="text" id="exportNewStock" readonly style="background:#fff3e0;font-weight:bold;">
+            </div>
+
+            <div class="form-group">
+                <label>반출 사유 *</label>
+                <select name="export_reason" required>
+                    <option value="">선택</option>
+                    <option value="타공장 이동">타공장 이동</option>
+                    <option value="폐기">폐기</option>
+                    <option value="반품">반품</option>
+                    <option value="기타">기타</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>자호</label>
+                <input type="text" id="exportCarNumber" readonly style="background:#f0f0f0;">
+            </div>
+
+            <div class="form-group">
+                <label>상세 사유</label>
+                <textarea name="note" rows="2" placeholder="반출 상세 내용" required></textarea>
+            </div>
+
+            <input type="hidden" name="current_stock" id="exportHiddenStock">
+
+            <div style="text-align:right;">
+                <button type="button" class="btn btn-secondary" onclick="closeModals()">취소</button>
+                <button type="submit" class="btn btn-danger">반출 처리</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 재고 조정 모달 -->
+<div id="adjustModal" class="modal" style="display:none;">
+    <div class="modal-content" style="max-width:500px;margin:10% auto;background:white;padding:2rem;border-radius:12px;">
+        <h2><span id="adjustName"></span> 재고 조정</h2>
+        <form method="POST" action="/raw-materials/update-stock">
+            <input type="hidden" name="raw_material_id" id="adjustId">
+            <input type="hidden" name="log_type" value="adjustment">
+
+            <div class="form-group">
+                <label>현재 재고(속)</label>
+                <input type="number" name="current_stock" id="adjustStock" step="0.01" required>
+            </div>
+
+            <div class="form-group">
+                <label>조정 사유</label>
+                <textarea name="note" rows="2" placeholder="실사 재고 조사, 오류 수정"></textarea>
+            </div>
+
+            <div style="text-align:right;">
+                <button type="button" class="btn btn-secondary" onclick="closeModals()">취소</button>
+                <button type="submit" class="btn">저장</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 濡쒓렇 紐⑤떖 -->
+<div id="rawChecksheetModal" class="modal" style="display:none;">
+    <div class="modal-content" style="width:min(96vw,1400px);height:min(94vh,1080px);margin:1.5vh auto;background:white;padding:1rem 1rem 1.1rem;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+            <h2 style="margin:0;">원초 점검표 미리보기</h2>
+            <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+                <button type="button" class="btn btn-small" style="background:#2563eb;" onclick="printRawChecksheet()">A4 출력</button>
+                <button type="button" class="btn btn-secondary btn-small" onclick="closeRawChecksheetModal()">닫기</button>
+            </div>
+        </div>
+        <iframe id="rawChecksheetFrame" title="원초 점검표 미리보기" style="width:100%;flex:1;border:1px solid #dbe5f0;border-radius:10px;background:#fff;"></iframe>
+    </div>
+</div>
+
+<div id="logsModal" class="modal" style="display:none;">
+    <div class="modal-content" style="max-width:900px;margin:5% auto;background:white;padding:2rem;border-radius:12px;max-height:80vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;">
+            <h2><span id="logsName"></span> 사용 로그</h2>
+            <button type="button" class="btn btn-secondary btn-small" onclick="closeModals()">닫기</button>
+        </div>
+        <div id="logsContent">
+            <p style="text-align:center;padding:2rem;color:#999;">로딩중...</p>
+        </div>
+    </div>
+</div>
+
+<div id="rawCodeGuideModal" class="modal" style="display:none;">
+    <div class="modal-content" style="max-width:1100px;margin:5% auto;background:white;padding:1.25rem;border-radius:12px;max-height:84vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.9rem;">
+            <div>
+                <h2 style="margin:0;">대표코드 원초 가이드</h2>
+                <p class="raw-code-guide-note">원초 등록 전에 기존 대표코드와 최근 등록 기준값을 확인하는 참고용 화면입니다. 여기서는 조회만 가능하며 자동 선택이나 등록은 되지 않습니다.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-small" onclick="closeRawCodeGuideModal()">닫기</button>
+        </div>
+        <div class="raw-code-guide-table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>대표코드</th>
+                        <th>원초명</th>
+                        <th>1박스당 속수</th>
+                        <th>최근 사용 제품명</th>
+                    </tr>
+                </thead>
+                <tbody id="rawCodeGuideTableBody">
+                    <tr><td colspan="4" class="raw-code-guide-empty">불러오는 중..</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script id="rawCodeProfilesData" type="application/json">{{ raw_code_profiles_json|safe }}</script>
+<script>
+const RAW_CODE_PROFILES = (() => {
+    const el = document.getElementById('rawCodeProfilesData');
+    if (!el) return [];
+    try { return JSON.parse(el.textContent || '[]'); } catch (_) { return []; }
+})();
+let rawAddMode = 'new';
+const RAW_ADD_WIZARD_TEXT = {
+    existingBadge: '권장',
+    existingTitle: '기존 등록 원초 선택',
+    existingDesc: '기존 코드 원초를 선택하면 마지막 등록값을 자동으로 가져옵니다. 총재고와 현재고만 비워 두고, 가져온 값은 모두 수정 가능합니다.',
+    newTitle: '신규 원초 등록',
+    newDesc: '처음 등록하는 원초라면 이 항목을 선택합니다. 기존 방식 그대로 원초 정보를 직접 입력해서 등록합니다.',
+    pickerHint: '이미 등록된 원초 코드를 먼저 선택한 뒤 다음으로 진행하세요.',
+    cancel: '취소',
+    next: '다음',
+    selectGuide: '등록된 원초 코드를 먼저 선택하세요.',
+    newGuide: '신규 원초 정보를 입력하세요. 처음 등록하는 원초라면 새 코드로 등록하면 됩니다.',
+    existingGuide: '불러온 마지막 등록값을 확인하고 필요한 항목만 수정해서 등록하세요. 총재고와 현재고는 이번 입고 수량으로 입력하면 됩니다.',
+    existingSelectAlert: '먼저 기존 원초 코드를 선택하세요.'
+};
+
+function normalizeRawAddWizardText(){
+    const choiceButtons = document.querySelectorAll('.raw-add-choice');
+    const existingButton = choiceButtons[0];
+    const newButton = choiceButtons[1];
+    if(existingButton){
+        const badge = existingButton.querySelector('.raw-add-badge');
+        const title = existingButton.querySelector('.raw-add-choice-title');
+        const desc = existingButton.querySelector('.raw-add-choice-desc');
+        if(badge) badge.textContent = RAW_ADD_WIZARD_TEXT.existingBadge;
+        if(title) title.textContent = RAW_ADD_WIZARD_TEXT.existingTitle;
+        if(desc) desc.textContent = RAW_ADD_WIZARD_TEXT.existingDesc;
+    }
+    if(newButton){
+        const title = newButton.querySelector('.raw-add-choice-title');
+        const desc = newButton.querySelector('.raw-add-choice-desc');
+        if(title) title.textContent = RAW_ADD_WIZARD_TEXT.newTitle;
+        if(desc) desc.textContent = RAW_ADD_WIZARD_TEXT.newDesc;
+    }
+    const hint = document.querySelector('.raw-add-hint');
+    if(hint) hint.textContent = RAW_ADD_WIZARD_TEXT.pickerHint;
+    const backButton = document.querySelector('.raw-add-back-btn');
+    if(backButton) backButton.textContent = RAW_ADD_WIZARD_TEXT.cancel;
+    const nextButton = document.querySelector('.raw-add-next-btn');
+    if(nextButton) nextButton.textContent = RAW_ADD_WIZARD_TEXT.next;
+}
+
+function setRawAddWizardStep(step){
+    const isEntry = step === 'entry';
+    document.getElementById('rawAddChoicePanel')?.toggleAttribute('hidden', isEntry);
+    document.getElementById('rawAddEntryPanel')?.toggleAttribute('hidden', !isEntry);
+    document.getElementById('rawAddStepSelect')?.classList.toggle('active', !isEntry);
+    document.getElementById('rawAddStepEntry')?.classList.toggle('active', isEntry);
+}
+
+function setRawAddEntryState(isReady){
+    const fields = document.getElementById('rawAddFieldsGrid');
+    const submit = document.getElementById('rawAddSubmitRow');
+    if(fields) fields.toggleAttribute('hidden', !isReady);
+    if(submit) submit.toggleAttribute('hidden', !isReady);
+}
+
+function resetRawAddForm(){
+    const form = document.querySelector('#addForm form');
+    if(form) form.reset();
+    const codeSelect = document.getElementById('existingCodeSelect');
+    if(codeSelect) codeSelect.value = '';
+    const totalEl = document.getElementById('add_total_stock');
+    const currentEl = document.getElementById('add_current_stock');
+    if(totalEl) totalEl.value = '';
+    if(currentEl) currentEl.value = '';
+}
+
+function openRawAddWizard(){
+    const addForm = document.getElementById('addForm');
+    if(addForm) addForm.style.display = 'block';
+    rawAddMode = 'new';
+    normalizeRawAddWizardText();
+    resetRawAddForm();
+    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
+    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
+    document.getElementById('rawAddEntryGuide').textContent = '등록된 원초 코드를 먼저 선택하세요.';
+    document.getElementById('rawAddEntryGuide').textContent = RAW_ADD_WIZARD_TEXT.selectGuide;
+    setRawAddEntryState(false);
+    setRawAddWizardStep('select');
+}
+
+function closeRawAddWizard(){
+    const addForm = document.getElementById('addForm');
+    if(addForm) addForm.style.display = 'none';
+    rawAddMode = 'new';
+    resetRawAddForm();
+    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
+    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
+    setRawAddEntryState(false);
+    setRawAddWizardStep('select');
+}
+
+function chooseExistingRawCode(){
+    rawAddMode = 'existing';
+    normalizeRawAddWizardText();
+    resetRawAddForm();
+    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
+    document.querySelector('.raw-add-choice')?.classList.add('active');
+    document.getElementById('rawAddExistingPicker')?.removeAttribute('hidden');
+    setRawAddWizardStep('select');
+}
+
+function chooseNewRawCode(){
+    rawAddMode = 'new';
+    normalizeRawAddWizardText();
+    resetRawAddForm();
+    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
+    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
+    document.querySelectorAll('.raw-add-choice')[1]?.classList.add('active');
+    document.getElementById('rawAddEntryGuide').textContent = '신규 원초 정보를 입력하세요. 처음 등록하는 원초라면 새 코드로 등록하면 됩니다.';
+    document.getElementById('rawAddEntryGuide').textContent = RAW_ADD_WIZARD_TEXT.newGuide;
+    setRawAddEntryState(true);
+    setRawAddWizardStep('entry');
+}
+
+function backToRawCodeChoice(){
+    rawAddMode = 'new';
+    normalizeRawAddWizardText();
+    resetRawAddForm();
+    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
+    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
+    document.getElementById('rawAddEntryGuide').textContent = '등록된 원초 코드를 먼저 선택하세요.';
+    document.getElementById('rawAddEntryGuide').textContent = RAW_ADD_WIZARD_TEXT.selectGuide;
+    setRawAddEntryState(false);
+    setRawAddWizardStep('select');
+}
+
+function cancelExistingRawCodeChoice(){
+    rawAddMode = 'new';
+    normalizeRawAddWizardText();
+    resetRawAddForm();
+    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
+    document.querySelectorAll('.raw-add-choice').forEach((el) => el.classList.remove('active'));
+}
+
+function goToExistingRawEntry(){
+    const codeSelect = document.getElementById('existingCodeSelect');
+    const selectedCode = (codeSelect?.value || '').trim();
+    if(!selectedCode){
+        alert('먼저 기존 원초 코드를 선택하세요.');
+        alert(RAW_ADD_WIZARD_TEXT.existingSelectAlert);
+        codeSelect?.focus();
+        return;
+    }
+    applyRawCodeProfile(selectedCode);
+    document.getElementById('rawAddEntryGuide').textContent = '불러온 마지막 값을 확인하고 필요한 항목을 수정한 뒤 등록하세요. 총재고와 현재고는 새 입고 수량으로 입력하면 됩니다.';
+    document.getElementById('rawAddEntryGuide').textContent = RAW_ADD_WIZARD_TEXT.existingGuide;
+    document.getElementById('rawAddExistingPicker')?.setAttribute('hidden', 'hidden');
+    setRawAddEntryState(true);
+    setRawAddWizardStep('entry');
+}
+
+function applyRawCodeProfile(code){
+    const selectedCode = (code || '').trim();
+    const nameEl = document.getElementById('add_name');
+    const supplierEl = document.getElementById('add_supplier_name');
+    const codeEl = document.getElementById('add_code');
+    const sheetsEl = document.getElementById('add_sheets_per_sok');
+    const dateEl = document.getElementById('add_receiving_date');
+    const jaHoEl = document.getElementById('add_ja_ho');
+    const totalEl = document.getElementById('add_total_stock');
+    const currentEl = document.getElementById('add_current_stock');
+    if(!codeEl || !nameEl || !supplierEl || !sheetsEl || !dateEl || !jaHoEl || !totalEl || !currentEl) return;
+
+    if(!selectedCode){
+        codeEl.value = '';
+        nameEl.value = '';
+        supplierEl.value = '';
+        sheetsEl.value = '';
+        dateEl.value = '';
+        jaHoEl.value = '';
+        totalEl.value = '';
+        currentEl.value = '';
+        return;
+    }
+
+    const p = RAW_CODE_PROFILES.find(x => (x.code || '').trim() === selectedCode);
+    codeEl.value = selectedCode;
+    if(!p) return;
+
+    nameEl.value = p.name || '';
+    supplierEl.value = p.supplier_name || '';
+    sheetsEl.value = p.sheets_per_sok || '';
+    dateEl.value = p.receiving_date || '';
+    jaHoEl.value = p.ja_ho || '';
+    totalEl.value = '';
+    currentEl.value = '';
+}
+
+function renderRawCodeGuideRows(){
+    const tbody = document.getElementById('rawCodeGuideTableBody');
+    if(!tbody) return;
+    if(!Array.isArray(RAW_CODE_PROFILES) || RAW_CODE_PROFILES.length === 0){
+        tbody.innerHTML = '<tr><td colspan="4" class="raw-code-guide-empty">등록 이력이 있는 대표코드가 없습니다.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = RAW_CODE_PROFILES.map((profile) => {
+        const code = escapeHtml((profile.code || '').trim() || '-');
+        const name = escapeHtml((profile.name || '').trim() || '-');
+        const sheets = escapeHtml(String(profile.sheets_per_sok ?? ''));
+        const productNames = escapeHtml((profile.product_names || '').trim() || '미등록');
+        return `
+            <tr>
+                <td><span class="raw-code-guide-code">${code}</span></td>
+                <td>${name}</td>
+                <td>${sheets || '-'}</td>
+                <td>${productNames}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function openRawCodeGuideModal(){
+    renderRawCodeGuideRows();
+    const modal = document.getElementById('rawCodeGuideModal');
+    if(modal) modal.style.display = 'block';
+}
+
+function closeRawCodeGuideModal(){
+    const modal = document.getElementById('rawCodeGuideModal');
+    if(modal) modal.style.display = 'none';
+}
+
+function formatRawIntegratedNumber(value){
+    const number = Number(value || 0);
+    return Number.isFinite(number) ? number.toLocaleString('ko-KR', {maximumFractionDigits: 2}) : '-';
+}
+
+function renderRawIntegratedSearchRows(rows){
+    const body = document.getElementById('rawIntegratedSearchBody');
+    const summary = document.getElementById('rawIntegratedSearchSummary');
+    if(!body || !summary) return;
+    summary.textContent = `전체 ${Number(rows?.length || 0).toLocaleString('ko-KR')}건`;
+    if(!rows || !rows.length){
+        body.innerHTML = '<tr><td colspan="12" style="text-align:center;color:#94a3b8;padding:1.5rem;">조건에 맞는 원초가 없습니다.</td></tr>';
+        return;
+    }
+    body.innerHTML = rows.map((row) => {
+        const isDone = row.usage_status === 'done';
+        const statusText = isDone ? '사용완료' : '사용 중';
+        const doneDate = isDone ? escapeHtml(row.done_date || '-') : '-';
+        const name = escapeHtml(row.name || '-');
+        return `
+            <tr style="cursor:pointer;" onclick="openRawIntegratedDetail(${Number(row.id) || 0})" title="클릭하여 원초 상세 보기">
+                <td><span class="raw-integrated-status ${isDone ? 'done' : 'active'}">${statusText}</span></td>
+                <td>${escapeHtml(row.workplace || '-')}</td>
+                <td><strong>${name}</strong></td>
+                <td>${escapeHtml(row.code || '-')}</td>
+                <td>${row.supplier_name ? `<span class="raw-supplier-badge"><span>공급처</span> ${escapeHtml(row.supplier_name)}</span>` : '-'}</td>
+                <td>${escapeHtml(row.receiving_date || '-')}</td>
+                <td>${escapeHtml(row.ja_ho || '-')}</td>
+                <td>${formatRawIntegratedNumber(row.total_stock)}</td>
+                <td><strong>${formatRawIntegratedNumber(row.current_stock)}</strong></td>
+                <td>${formatRawIntegratedNumber(row.used_quantity)}</td>
+                <td>${doneDate}</td>
+                <td><button type="button" class="btn btn-small raw-integrated-checksheet-btn" onclick="event.stopPropagation(); openRawChecksheet(${Number(row.id) || 0});">점검표</button></td>
+            </tr>`;
+    }).join('');
+}
+
+function selectRawIntegratedStatus(status){
+    const statusInput = document.getElementById('rawIntegratedSearchStatus');
+    if(statusInput) statusInput.value = status;
+    document.querySelectorAll('.raw-integrated-status-tab').forEach((button) => {
+        button.classList.toggle('active', button.dataset.status === status);
+    });
+    runRawIntegratedSearch();
+}
+
+function toggleRawIntegratedWorkplaceFilter(enabled){
+    const select = document.getElementById('rawIntegratedWorkplaceSelect');
+    if(!select) return;
+    select.classList.toggle('visible', enabled);
+    if(!enabled) select.value = 'all';
+}
+
+async function runRawIntegratedSearch(){
+    const field = document.getElementById('rawIntegratedSearchField')?.value || 'all';
+    const keyword = document.getElementById('rawIntegratedSearchKeyword')?.value.trim() || '';
+    const status = document.getElementById('rawIntegratedSearchStatus')?.value || 'all';
+    const allWorkplaces = Boolean(document.getElementById('rawIntegratedAllWorkplaces')?.checked);
+    const searchWorkplace = allWorkplaces ? (document.getElementById('rawIntegratedWorkplaceSelect')?.value || 'all') : 'all';
+    const summary = document.getElementById('rawIntegratedSearchSummary');
+    if(summary) summary.textContent = '통합 원초를 조회하고 있습니다...';
+    try {
+        const params = new URLSearchParams({field, keyword, status, all_workplaces: allWorkplaces ? '1' : '0', search_workplace: searchWorkplace});
+        const response = await fetch(`/raw-materials/integrated-search?${params.toString()}`, {
+            headers: {'X-Requested-With': 'XMLHttpRequest'},
+        });
+        if(!response.ok) throw new Error('통합 검색 요청에 실패했습니다.');
+        const payload = await response.json();
+        if(!payload.ok) throw new Error(payload.message || '통합 검색에 실패했습니다.');
+        renderRawIntegratedSearchRows(payload.rows || []);
+    } catch (error) {
+        console.error(error);
+        if(summary) summary.textContent = '통합 검색 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.';
+    }
+}
+
+function clearRawIntegratedSearchView(){
+    const field = document.getElementById('rawIntegratedSearchField');
+    const keyword = document.getElementById('rawIntegratedSearchKeyword');
+    const status = document.getElementById('rawIntegratedSearchStatus');
+    const summary = document.getElementById('rawIntegratedSearchSummary');
+    const body = document.getElementById('rawIntegratedSearchBody');
+    if(field) field.value = 'all';
+    if(keyword) keyword.value = '';
+    if(status) status.value = 'all';
+    document.querySelectorAll('.raw-integrated-status-tab').forEach((button) => button.classList.toggle('active', button.dataset.status === 'all'));
+    if(summary) summary.textContent = '검색 조건을 설정한 뒤 검색 버튼을 눌러주세요.';
+    const allWorkplaces = document.getElementById('rawIntegratedAllWorkplaces');
+    if(allWorkplaces) allWorkplaces.checked = false;
+    toggleRawIntegratedWorkplaceFilter(false);
+    if(body) body.innerHTML = '<tr><td colspan="12"><div class="raw-integrated-empty"><div class="raw-integrated-empty-icon">⌕</div><strong>원초를 통합 검색해보세요</strong><span>코드, 원초명, 공급처, 자호 또는 입고일로 검색할 수 있습니다.</span></div></td></tr>';
+}
+
+function openRawIntegratedSearchModal(preserveResults = false){
+    const modal = document.getElementById('rawIntegratedSearchModal');
+    if(!modal) return;
+    if(!preserveResults) clearRawIntegratedSearchView();
+    modal.style.display = 'block';
+    setTimeout(() => document.getElementById('rawIntegratedSearchKeyword')?.focus(), 0);
+}
+
+function closeRawIntegratedSearchModal(){
+    const modal = document.getElementById('rawIntegratedSearchModal');
+    if(modal) modal.style.display = 'none';
+}
+
+function openRawIntegratedDetail(rawMaterialId){
+    if(!rawMaterialId) return;
+    closeRawIntegratedSearchModal();
+    openRawLotModal(rawMaterialId, true);
+}
+
+function resetRawIntegratedSearch(){
+    const field = document.getElementById('rawIntegratedSearchField');
+    const keyword = document.getElementById('rawIntegratedSearchKeyword');
+    const status = document.getElementById('rawIntegratedSearchStatus');
+    if(field) field.value = 'all';
+    if(keyword) keyword.value = '';
+    if(status) status.value = 'all';
+    document.querySelectorAll('.raw-integrated-status-tab').forEach((button) => {
+        button.classList.toggle('active', button.dataset.status === 'all');
+    });
+    runRawIntegratedSearch();
+}
+
+const CURRENT_WORKPLACE = '{{ current_workplace or "all" }}';
+let rawDoneDates = [];
+let rawSelectedDoneDate = '';
+let rawSelectedDoneMonth = '';
+let rawSelectedDoneScope = '';
+let initialRawSelectedTab = 'active';
+let rawActivityWorkplace = CURRENT_WORKPLACE || 'all';
+const SERVER_TODAY_ISO = {{ server_today|tojson }};
+let doneCalendarAnchor = new Date();
+
+function hydrateRawMaterialsStateFromDom(root = document){
+    const pageRoot = root.querySelector('#rawMaterialsPageRoot');
+    if(!pageRoot) return;
+    initialRawSelectedTab = pageRoot.dataset.selectedTab || 'active';
+    rawSelectedDoneDate = pageRoot.dataset.selectedDoneDate || '';
+    rawSelectedDoneMonth = pageRoot.dataset.selectedDoneMonth || '';
+    rawSelectedDoneScope = pageRoot.dataset.selectedDoneScope || '';
+    try {
+        rawDoneDates = JSON.parse(pageRoot.dataset.doneDates || '[]');
+    } catch (error) {
+        rawDoneDates = [];
+    }
+    doneCalendarAnchor = rawSelectedDoneDate
+        ? new Date(`${rawSelectedDoneDate}T00:00:00`)
+        : (rawSelectedDoneMonth ? new Date(`${rawSelectedDoneMonth}-01T00:00:00`) : (rawDoneDates.length ? new Date(`${rawDoneDates[0]}T00:00:00`) : new Date()));
+}
+
+function getDoneMonthKey(){
+    return rawSelectedDoneMonth || `${doneCalendarAnchor.getFullYear()}-${String(doneCalendarAnchor.getMonth() + 1).padStart(2, '0')}`;
+}
+
+let rawViewRequest;
+
+async function updateRawMaterialsView(url, historyMode = 'push') {
+    const target = new URL(url, window.location.href);
+    target.searchParams.delete('raw_ui');
+    rawViewRequest?.abort();
+    if (historyMode !== 'restore' && target.href === window.location.href) {
+        rawViewRequest = null;
+        const allGroups = document.querySelector('[data-stock-choice=""]');
+        if (allGroups && allGroups.getAttribute('aria-pressed') !== 'true') selectStockGroup(allGroups, '');
+        document.getElementById('rawMaterialsPageRoot').removeAttribute('aria-busy');
+        return;
+    }
+    const controller = new AbortController();
+    rawViewRequest = controller;
+    const currentRoot = document.getElementById('rawMaterialsPageRoot');
+    currentRoot.setAttribute('aria-busy', 'true');
+    try {
+        const response = await fetch(target, { signal: controller.signal });
+        if (!response.ok) throw new Error('원초 관리 데이터를 불러오지 못했습니다.');
+        const html = await response.text();
+        const nextDoc = new DOMParser().parseFromString(html, 'text/html');
+        const nextRoot = nextDoc.getElementById('rawMaterialsPageRoot');
+        if (!nextRoot) throw new Error('원초 관리 화면을 갱신하지 못했습니다.');
+        if (controller.signal.aborted) return;
+
+        const focused = document.activeElement;
+        const restoreFocus = currentRoot.contains(focused);
+        const keepCalendarOpen = currentRoot.querySelector('#rawDoneCalendarDisclosure')?.open;
+        currentRoot.replaceWith(nextRoot);
+        const nextCalendar = nextRoot.querySelector('#rawDoneCalendarDisclosure');
+        if (nextCalendar && keepCalendarOpen) nextCalendar.open = true;
+        hydrateRawMaterialsStateFromDom(document);
+        syncTabUi(initialRawSelectedTab);
+        renderDoneCalendar();
+        if (historyMode === 'push') window.history.pushState(null, '', target);
+        if (historyMode === 'replace') window.history.replaceState(null, '', target);
+        if (restoreFocus) {
+            const candidates = nextRoot.querySelectorAll('.tabs button, .raw-name-filter-tab');
+            const nextButton = Array.from(candidates).find(button =>
+                button.getAttribute('onclick') === focused.getAttribute('onclick')
+            );
+            (nextButton || document.getElementById('tab_' + initialRawSelectedTab))?.focus({preventScroll:true});
+        }
+    } catch (error) {
+        if (!controller.signal.aborted) window.location.assign(target);
+    } finally {
+        if (rawViewRequest === controller) {
+            currentRoot.removeAttribute('aria-busy');
+            rawViewRequest = null;
+        }
+    }
+}
+
+function selectStockGroup(control, key) {
+    const board = control.closest('.stock-browser');
+    board.querySelectorAll('[data-stock-group]').forEach(group => {
+        group.hidden = Boolean(key) && group.dataset.stockGroup !== key;
+    });
+    board.querySelectorAll('[data-stock-choice]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.stockChoice === key));
+    });
+    board.querySelector('select').value = key;
+    const choice = board.querySelector('[data-stock-choice][aria-pressed=true]');
+    const values = JSON.parse(choice.dataset.metrics);
+    document.getElementById('rs-kinds').textContent = values.kinds;
+    document.querySelectorAll('[data-metric]').forEach(el => {
+        el.querySelector('b:last-of-type').textContent = values[el.dataset.metric].toLocaleString('ko-KR', {maximumFractionDigits:2});
+    });
+    const top = board.getBoundingClientRect().top;
+    if (top < 0) board.scrollIntoView({block:'start'});
+}
+
+function downloadRawStock() {
+    const url = new URL(location.href);
+    url.searchParams.set('download', 'xlsx');
+    url.searchParams.set('group', document.querySelector('[data-stock-choice][aria-pressed=true]')?.dataset.stockChoice || '');
+    location.assign(url);
+}
+
+function switchRawStockUi(mode) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('raw_ui', mode);
+    // Use a document load so the selected layout's styles follow the view.
+    window.location.replace(url);
+}
+
+function submitRawStockSearch(event) {
+    event.preventDefault();
+    const params = new URLSearchParams(new FormData(event.currentTarget));
+    updateRawMaterialsView('/raw-materials?' + params.toString());
+}
+
+function openRawStockLink(event) {
+    if (!document.querySelector('.raw-stock-view') || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    updateRawMaterialsView(event.currentTarget.href);
+}
+
+window.addEventListener('popstate', () => updateRawMaterialsView(location.href, 'restore'));
+
+document.querySelector('.nav-menu a[href="/raw-materials"]')?.addEventListener('click', event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    updateRawMaterialsView(event.currentTarget.href);
+});
+
+function syncRawFilterHiddenFields(tab){
+    const tabInput = document.getElementById('rawListFilterTab');
+    const doneDateInput = document.getElementById('rawListDoneDate');
+    const doneKindInput = document.getElementById('rawListDoneKind');
+    const doneScopeInput = document.getElementById('rawListDoneScope');
+    const doneMonthInput = document.getElementById('rawListDoneMonth');
+    const isDone = tab === 'done';
+    if(tabInput){
+        tabInput.value = tab;
+    }
+    if(doneDateInput){
+        doneDateInput.disabled = !isDone;
+    }
+    if(doneKindInput){
+        doneKindInput.disabled = !isDone;
+    }
+    if(doneScopeInput){
+        doneScopeInput.disabled = !isDone;
+    }
+    if(doneMonthInput){
+        doneMonthInput.disabled = !isDone;
+    }
+}
+
+function syncTabUi(tab){
+    document.getElementById('pane_active').style.display = tab==='done' ? 'none' : '';
+    document.getElementById('pane_done').style.display = tab==='done' ? '' : 'none';
+    for (const key of ['all','active','done']) {
+        const button = document.getElementById('tab_' + key);
+        if (!button) continue;
+        button.classList.toggle('active', key === tab);
+        button.setAttribute('aria-pressed', String(key === tab));
+    }
+    syncRawFilterHiddenFields(tab);
+    const resetLink = document.getElementById('rawListFilterReset');
+    if(resetLink){
+        resetLink.href = `/raw-materials?tab=${encodeURIComponent(tab)}`;
+    }
+}
+
+function switchTab(tab){
+    const nextTab = ['done','all'].includes(tab) ? tab : 'active';
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', nextTab);
+    if(nextTab === 'all') {
+        for (const key of ['done_kind','done_date','done_scope','done_month']) params.delete(key);
+    }
+    if(nextTab === 'done' && !document.querySelector('.raw-stock-view')){
+        params.delete('raw_name');
+        params.delete('raw_search_keyword');
+        params.delete('raw_search_field');
+    }
+    if(nextTab === 'done'){
+        if(!params.get('done_scope')){
+            params.set('done_scope', rawSelectedDoneScope || 'month');
+        }
+        if(!params.get('done_month')){
+            params.set('done_month', getDoneMonthKey());
+        }
+    }
+    updateRawMaterialsView(`/raw-materials?${params.toString()}`);
+}
+
+function filterActiveRawName(rawName){
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', 'active');
+    params.delete('done_date');
+    if (!document.querySelector('.raw-stock-view')) {
+        params.delete('raw_search_keyword');
+        params.delete('raw_search_field');
+    }
+    if(rawName){
+        params.set('raw_name', rawName);
+    } else {
+        params.delete('raw_name');
+    }
+    updateRawMaterialsView(`/raw-materials?${params.toString()}`);
+}
+
+document.addEventListener('DOMContentLoaded', function(){
+    normalizeRawAddWizardText();
+    hydrateRawMaterialsStateFromDom(document);
+    renderDoneCalendar();
+});
+
+let currentStock = 0;
+
+function buildDoneCalendarUrl(dateStr){
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', 'done');
+    if(dateStr){
+        params.set('done_date', dateStr);
+        params.set('done_month', dateStr.slice(0, 7));
+        params.set('done_scope', 'month');
+    } else {
+        params.delete('done_date');
+        params.set('done_month', `${doneCalendarAnchor.getFullYear()}-${String(doneCalendarAnchor.getMonth() + 1).padStart(2, '0')}`);
+        params.set('done_scope', 'month');
+    }
+    return `/raw-materials?${params.toString()}`;
+}
+
+function applyDoneKindFilter(kind){
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', 'done');
+    if(kind && kind !== 'all'){
+        params.set('done_kind', kind);
+    } else {
+        params.delete('done_kind');
+    }
+    params.delete('done_date');
+    params.set('done_scope', rawSelectedDoneScope || 'month');
+    params.set('done_month', `${doneCalendarAnchor.getFullYear()}-${String(doneCalendarAnchor.getMonth() + 1).padStart(2, '0')}`);
+    updateRawMaterialsView(`/raw-materials?${params.toString()}`, 'replace');
+}
+
+function applyDoneDateFilter(dateStr){
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', 'done');
+    if(dateStr){
+        params.set('done_date', dateStr);
+        params.set('done_month', dateStr.slice(0, 7));
+        params.set('done_scope', 'month');
+    } else {
+        params.delete('done_date');
+        params.set('done_scope', 'month');
+        params.set('done_month', `${doneCalendarAnchor.getFullYear()}-${String(doneCalendarAnchor.getMonth() + 1).padStart(2, '0')}`);
+    }
+    updateRawMaterialsView(`/raw-materials?${params.toString()}`, 'replace');
+}
+
+function moveDoneCalendarMonth(delta){
+    const nextMonth = new Date(doneCalendarAnchor.getFullYear(), doneCalendarAnchor.getMonth() + delta, 1);
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', 'done');
+    params.delete('done_date');
+    params.set('done_scope', 'month');
+    params.set('done_month', `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}`);
+    updateRawMaterialsView(`/raw-materials?${params.toString()}`, 'replace');
+}
+
+function renderDoneCalendar(){
+    const grid = document.getElementById('doneCalendarGrid');
+    const label = document.getElementById('doneCalendarLabel');
+    if(!grid || !label) return;
+    if(!rawDoneDates.length){
+        grid.innerHTML = '<div style="grid-column:1 / -1;text-align:center;color:#94a3b8;padding:1rem 0;">완료 이력 날짜가 없습니다.</div>';
+        label.textContent = '';
+        return;
+    }
+    const dateSet = new Set(rawDoneDates);
+    const year = doneCalendarAnchor.getFullYear();
+    const month = doneCalendarAnchor.getMonth();
+    label.textContent = `${year}년 ${String(month + 1).padStart(2, '0')}월`;
+    const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+    const firstDay = new Date(year, month, 1);
+    const lastDate = new Date(year, month + 1, 0).getDate();
+    const startWeekday = firstDay.getDay();
+    let html = weekdays.map(day => `<div class="done-calendar-weekday">${day}</div>`).join('');
+    for(let i = 0; i < startWeekday; i += 1){
+        html += '<div class="done-calendar-day empty"></div>';
+    }
+    for(let day = 1; day <= lastDate; day += 1){
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const hasHistory = dateSet.has(dateStr);
+        const activeClass = rawSelectedDoneDate === dateStr ? ' active' : '';
+        if(hasHistory){
+            html += `<button type="button" class="done-calendar-day has-history${activeClass}" onclick="applyDoneDateFilter('${dateStr}')">${day}</button>`;
+        } else {
+            html += `<div class="done-calendar-day">${day}</div>`;
+        }
+    }
+    grid.innerHTML = html;
+}
+
+// ?ㅻ뒛 ?좎쭨瑜?YYYY-MM-DD ?뺤떇?쇰줈
+function getTodayDate() {
+    if (SERVER_TODAY_ISO) {
+        return SERVER_TODAY_ISO;
+    }
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function openRawBasicEditModal(button){
+    if(!button) return;
+    const id = button.dataset.rawId || '';
+    document.getElementById('rawBasicEditId').value = id;
+    document.getElementById('rawBasicEditName').value = button.dataset.rawName || '';
+    document.getElementById('rawBasicEditCode').value = button.dataset.rawCode || '';
+    document.getElementById('rawBasicEditSupplier').value = button.dataset.rawSupplier || '';
+    document.getElementById('rawBasicEditSheets').value = button.dataset.rawSheets || '';
+    document.getElementById('rawBasicEditReceivingDate').value = button.dataset.rawReceiving || '';
+    document.getElementById('rawBasicEditJaHo').value = button.dataset.rawJaHo || '';
+    document.getElementById('rawBasicEditTotalStock').value = button.dataset.rawTotalStock || '';
+    document.getElementById('rawBasicEditCurrentStock').value = button.dataset.rawCurrentStock || '';
+    document.getElementById('rawBasicEditModal').style.display = 'block';
+}
+
+function closeRawBasicEditModal(){
+    const modal = document.getElementById('rawBasicEditModal');
+    if(modal) modal.style.display = 'none';
+}
+
+function validateRawBasicEditForm(){
+    const totalStock = Number(document.getElementById('rawBasicEditTotalStock')?.value || 0);
+    const currentStock = Number(document.getElementById('rawBasicEditCurrentStock')?.value || 0);
+    if(totalStock < 0 || currentStock < 0){
+        alert('총재고와 현재고는 0 이상으로 입력해 주세요.');
+        return false;
+    }
+    if(currentStock > totalStock){
+        alert('현재고는 총재고보다 클 수 없습니다.');
+        return false;
+    }
+    return true;
+}
+
+function showReceive(id,name,stock,carNumber,receivingDate){
+    currentStock = stock;
+    document.getElementById('receiveId').value=id;
+    document.getElementById('receiveName').textContent=name;
+    document.getElementById('receiveCurrentStock').value=stock.toFixed(2)+' 속';
+    document.getElementById('receiveQty').value='';
+    document.getElementById('receiveNewStock').value='';
+    document.getElementById('receiveHiddenStock').value='';
+    const fixedReceivingDate = receivingDate || getTodayDate();
+    document.getElementById('receivingDate').value=fixedReceivingDate;
+    const receivingDateDisplay = document.getElementById('receivingDateDisplay');
+    if(receivingDateDisplay) receivingDateDisplay.value = fixedReceivingDate;
+    document.getElementById('receiveCarNumber').value=carNumber||'-';
+    document.getElementById('receiveModal').style.display='block';
+}
+
+function calcReceiveTotal(){
+    const qty = parseFloat(document.getElementById('receiveQty').value) || 0;
+    const newStock = currentStock + qty;
+    document.getElementById('receiveNewStock').value=newStock.toFixed(2)+' 속';
+    document.getElementById('receiveHiddenStock').value=newStock;
+}
+
+function showExport(id,name,stock,carNumber){
+    currentStock = stock;
+    document.getElementById('exportId').value=id;
+    document.getElementById('exportName').textContent=name;
+    document.getElementById('exportCurrentStock').value=stock.toFixed(2)+' 속';
+    document.getElementById('exportQty').value='';
+    document.getElementById('exportNewStock').value='';
+    document.getElementById('exportHiddenStock').value='';
+    document.getElementById('exportCarNumber').value=carNumber||'-';
+    document.getElementById('exportModal').style.display='block';
+}
+
+function calcExportTotal(){
+    const qty = parseFloat(document.getElementById('exportQty').value) || 0;
+    const newStock = currentStock - qty;
+    document.getElementById('exportNewStock').value=newStock.toFixed(2)+' 속';
+    document.getElementById('exportHiddenStock').value=newStock;
+}
+
+function showAdjust(id,name,stock){
+    alert('원초 조정 기능은 제거되었습니다.');
+}
+
+function openRawChecksheet(rawMaterialId){
+    const modal = document.getElementById('rawChecksheetModal');
+    const frame = document.getElementById('rawChecksheetFrame');
+    if(!modal || !frame) return;
+    frame.src = `/raw-materials/${rawMaterialId}/checksheet-preview`;
+    modal.style.display = 'block';
+}
+
+function closeRawChecksheetModal(){
+    const modal = document.getElementById('rawChecksheetModal');
+    const frame = document.getElementById('rawChecksheetFrame');
+    if(modal) modal.style.display = 'none';
+    if(frame) frame.src = 'about:blank';
+}
+
+function printRawChecksheet(){
+    const frame = document.getElementById('rawChecksheetFrame');
+    if(frame && frame.contentWindow){
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function(){
+    document.querySelectorAll('button[onclick*="openRawChecksheet("]').forEach((btn) => {
+        btn.classList.add('raw-checksheet-btn-enhanced');
+    });
+});
+
+function showLogs(id,name){
+    document.getElementById('logsName').textContent=name;
+    document.getElementById('logsModal').style.display='block';
+
+    fetch(`/raw-materials/${id}/logs-data`)
+        .then(r=>r.json())
+        .then(data=>{
+            const html = data.logs.length > 0 ? `
+                <table style="width:100%;">
+                    <thead>
+                        <tr>
+                            <th>일시</th>
+                            <th>유형</th>
+                            <th>수량</th>
+                            <th>내용</th>
+                            <th>담당자</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${data.logs.map(log=>`
+                            <tr>
+                                <td>${log.created_at}</td>
+                                <td><span class="badge ${log.type==='production'?'badge-warning':log.type==='receive'?'badge-success':log.type==='export'?'badge-danger':'badge-info'}">${log.type_text}</span></td>
+                                <td style="color:${log.quantity>0?'#27ae60':'#e74c3c'};font-weight:bold;">${log.quantity>0?'+':''}${log.quantity.toFixed(2)} 속</td>
+                                <td>${log.note||'-'}</td>
+                                <td>${log.created_by||'-'}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table></div>
+            ` : '<p style="text-align:center;padding:2rem;color:#999;">로그가 없습니다.</p>';
+            document.getElementById('logsContent').innerHTML=html;
+        })
+        .catch(err=>{
+            document.getElementById('logsContent').innerHTML='<p style="color:#e74c3c;text-align:center;">로그를 불러오는데 실패했습니다.</p>';
+        });
+}
+
+function closeModals(){
+    document.querySelectorAll('.modal').forEach(m=>m.style.display='none');
+}
+
+function closeRawActivityModal(){
+    const modal = document.getElementById('rawActivityModal');
+    if(modal) modal.style.display='none';
+}
+
+function setRawActivityWorkplace(wp, skipReload){
+    rawActivityWorkplace = CURRENT_WORKPLACE || wp || 'all';
+    if(skipReload) return;
+    searchRawActivityByDate();
+}
+
+function getTodayIsoDate(){
+    if (SERVER_TODAY_ISO) {
+        return SERVER_TODAY_ISO;
+    }
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function escapeHtml(v){
+    return String(v || '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+}
+
+let currentRawLotId = null;
+let rawLotReturnToIntegratedSearch = false;
+
+function closeRawLotModal(){
+    const modal = document.getElementById('rawLotDetailModal');
+    if(modal) modal.style.display = 'none';
+    rawLotReturnToIntegratedSearch = false;
+    const backButton = document.getElementById('rawLotBackToSearchBtn');
+    if(backButton) backButton.classList.remove('visible');
+}
+
+function returnToRawIntegratedSearch(){
+    const modal = document.getElementById('rawLotDetailModal');
+    if(modal) modal.style.display = 'none';
+    rawLotReturnToIntegratedSearch = false;
+    const backButton = document.getElementById('rawLotBackToSearchBtn');
+    if(backButton) backButton.classList.remove('visible');
+    openRawIntegratedSearchModal(true);
+}
+
+function switchRawDetailPanel(type){
+    const lotsPanel = document.getElementById('rawLotsPanel');
+    const usagePanel = document.getElementById('rawUsagePanel');
+    const receivePanel = document.getElementById('rawReceivePanel');
+    const lotsBtn = document.getElementById('rawTabLotsBtn');
+    const usageBtn = document.getElementById('rawTabUsageBtn');
+    const receiveBtn = document.getElementById('rawTabReceiveBtn');
+    [lotsPanel, usagePanel, receivePanel].forEach(panel => panel && panel.classList.remove('active'));
+    [lotsBtn, usageBtn, receiveBtn].forEach(btn => btn && btn.classList.remove('active'));
+    if(type === 'usage'){
+        if(usagePanel) usagePanel.classList.add('active');
+        if(usageBtn) usageBtn.classList.add('active');
+        return;
+    }
+    if(type === 'receive'){
+        if(receivePanel) receivePanel.classList.add('active');
+        if(receiveBtn) receiveBtn.classList.add('active');
+        return;
+    }
+    if(lotsPanel) lotsPanel.classList.add('active');
+    if(lotsBtn) lotsBtn.classList.add('active');
+}
+
+function setRawLotInputsEditable(lotId, editable){
+    const ids = [
+        `raw_lot_receiving_${lotId}`,
+        `raw_lot_car_number_${lotId}`,
+        `raw_lot_sheets_${lotId}`,
+        `raw_lot_total_${lotId}`,
+        `raw_lot_current_${lotId}`,
+    ];
+    ids.forEach((id) => {
+        const el = document.getElementById(id);
+        if(el) el.disabled = !editable;
+    });
+}
+
+function renderRawLotRows(lots){
+    const tbody = document.getElementById('rawLotTableBody');
+    if(!tbody) return;
+    if(!lots || lots.length === 0){
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#64748b;">등록된 로트가 없습니다.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = lots.map((lot) => {
+        const usedQty = Number(lot.used_quantity || 0);
+        return `
+        <tr class="raw-lot-row">
+            <td><span class="lot-code">${escapeHtml(lot.lot || '-')}</span></td>
+            <td><input class="raw-lot-field raw-lot-field-date" type="date" id="raw_lot_receiving_${lot.id}" value="${lot.receiving_date || ''}" disabled></td>
+            <td><input class="raw-lot-field" type="text" id="raw_lot_car_number_${lot.id}" value="${escapeHtml(lot.car_number || '')}" disabled></td>
+            <td><input class="raw-lot-field raw-lot-field-number" type="number" step="0.01" id="raw_lot_sheets_${lot.id}" value="${Number(lot.sheets_per_sok || 0)}" disabled></td>
+            <td><input class="raw-lot-field raw-lot-field-number" type="number" step="0.01" id="raw_lot_total_${lot.id}" value="${Number(lot.total_stock || 0)}" disabled></td>
+            <td><input class="raw-lot-field raw-lot-field-number raw-lot-field-current" type="number" step="0.01" id="raw_lot_current_${lot.id}" value="${Number(lot.current_stock || 0)}" disabled></td>
+            <td class="raw-lot-used-qty">${usedQty.toFixed(1)}</td>
+            <td><button type="button" class="btn btn-small raw-lot-edit-btn" id="raw_lot_edit_btn_${lot.id}" data-mode="view" onclick="toggleRawLotEdit(${lot.id})">수정</button></td>
+        </tr>`;
+    }).join('');
+}
+
+function renderRawUsageLogs(logs){
+    const tbody = document.getElementById('rawUsageLogTableBody');
+    const totalEl = document.getElementById('rd_usage_total_qty');
+    if(!tbody) return;
+    if(totalEl) totalEl.textContent = '0.0';
+    if(!logs || logs.length === 0){
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;">사용 로그가 없습니다.</td></tr>';
+        return;
+    }
+    const totalQty = logs.reduce((sum, log) => sum + Number(log.quantity || 0), 0);
+    if(totalEl) totalEl.textContent = totalQty.toFixed(1);
+    tbody.innerHTML = logs.map(log => `
+        <tr>
+            <td>${log.production_id ? `<a href="/production/${log.production_id}" style="color:#2563eb;font-weight:700;text-decoration:none;">${(log.log_date || '-').toString().slice(0,10)}</a>` : (log.log_date || '-').toString().slice(0,10)}</td>
+            <td>${escapeHtml(log.product_name || '-')}</td>
+            <td>${Number(log.quantity || 0).toFixed(1)}</td>
+            <td>${(log.receiving_date || '-').toString().slice(0,10)}</td>
+            <td>${escapeHtml(log.car_number || '-')}</td>
+            <td>${escapeHtml(log.note || '-')}</td>
+        </tr>
+    `).join('');
+}
+
+function renderRawReceiveLogs(logs){
+    const tbody = document.getElementById('rawReceiveLogTableBody');
+    if(!tbody) return;
+    if(!logs || logs.length === 0){
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#64748b;">입고 로그가 없습니다.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = logs.map(log => `
+        <tr>
+            <td>${(log.receive_date || '-').toString().slice(0,10)}</td>
+            <td>${Number(log.quantity || 0).toFixed(1)}</td>
+            <td>${escapeHtml(log.car_number || '-')}</td>
+            <td>${escapeHtml(log.note || '-')}</td>
+        </tr>
+    `).join('');
+}
+
+async function loadRawLotDetail(rawMaterialId){
+    let payload;
+    try{
+        const res = await fetch(`/raw-materials/${rawMaterialId}/detail`);
+        payload = await res.json();
+    } catch (err){
+        alert('원초 상세 정보를 불러오지 못했습니다.');
+        return;
+    }
+    if(!payload.ok){
+        alert(payload.message || '원초 상세 조회에 실패했습니다.');
+        return;
+    }
+    const rd = payload.raw_material || {};
+    document.getElementById('rd_name').textContent = rd.name || '-';
+    document.getElementById('rd_code').textContent = rd.code || '-';
+    document.getElementById('rd_workplace').textContent = rd.workplace || '-';
+    document.getElementById('rd_total_stock').textContent = Number(rd.total_stock_sum || 0).toFixed(1);
+    document.getElementById('rd_current_stock').textContent = Number(rd.current_stock_sum || 0).toFixed(1);
+    renderRawLotRows(payload.lots || []);
+    renderRawUsageLogs(payload.usage_logs || []);
+    renderRawReceiveLogs(payload.receive_logs || []);
+}
+
+async function openRawLotModal(rawMaterialId, returnToIntegratedSearch = false){
+    currentRawLotId = rawMaterialId;
+    rawLotReturnToIntegratedSearch = returnToIntegratedSearch;
+    const backButton = document.getElementById('rawLotBackToSearchBtn');
+    if(backButton) backButton.classList.toggle('visible', returnToIntegratedSearch);
+    const modal = document.getElementById('rawLotDetailModal');
+    if(modal) modal.style.display = 'block';
+    switchRawDetailPanel('lots');
+    await loadRawLotDetail(rawMaterialId);
+}
+
+async function toggleRawLotEdit(lotId){
+    const btn = document.getElementById(`raw_lot_edit_btn_${lotId}`);
+    if(!btn) return;
+    const mode = btn.dataset.mode || 'view';
+    if(mode === 'view'){
+        setRawLotInputsEditable(lotId, true);
+        btn.dataset.mode = 'edit';
+        btn.textContent = '저장';
+        btn.classList.add('is-saving');
+        return;
+    }
+    await submitRawLotUpdate(lotId);
+}
+
+async function submitRawLotUpdate(lotId){
+    const formData = new FormData();
+    formData.append('receiving_date', document.getElementById(`raw_lot_receiving_${lotId}`).value);
+    formData.append('ja_ho', document.getElementById(`raw_lot_car_number_${lotId}`).value);
+    formData.append('sheets_per_sok', document.getElementById(`raw_lot_sheets_${lotId}`).value);
+    formData.append('total_stock', document.getElementById(`raw_lot_total_${lotId}`).value);
+    formData.append('current_stock', document.getElementById(`raw_lot_current_${lotId}`).value);
+    const res = await fetch(`/raw-material-lots/${lotId}/update`, { method: 'POST', body: formData });
+    const payload = await res.json();
+    if(!payload.ok){
+        alert(payload.message || '원초 로트 수정에 실패했습니다.');
+        return;
+    }
+    const btn = document.getElementById(`raw_lot_edit_btn_${lotId}`);
+    if(btn){
+        btn.dataset.mode = 'view';
+        btn.textContent = '수정';
+        btn.classList.remove('is-saving');
+    }
+    if(currentRawLotId){
+        await loadRawLotDetail(currentRawLotId);
+    }
+}
+
+async function loadRawActivityByDate(targetDate){
+    const tbody = document.getElementById('rawActivityTableBody');
+    const periodEl = document.getElementById('rawActivityPeriodText');
+    if(tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748b;">조회 중...</td></tr>';
+    try{
+        const url = `/raw-materials/activity?date=${encodeURIComponent(targetDate)}&wp=${encodeURIComponent(rawActivityWorkplace)}`;
+        const res = await fetch(url);
+        const payload = await res.json();
+        if(!payload.ok){
+            throw new Error(payload.message || '조회 실패');
+        }
+        if(periodEl){
+            periodEl.textContent = `조회 일자: ${payload.date}`;
+        }
+        const rows = payload.rows || [];
+        if(!rows.length){
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748b;">해당 일자 사용/입고/반출된 원초가 없습니다.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = rows.map(r => {
+            const badge = r.is_period_received ? '<span style="margin-left:0.35rem;background:#e0f2fe;color:#0369a1;padding:0.12rem 0.4rem;border-radius:999px;font-size:0.72rem;font-weight:700;">신규입고</span>' : '';
+            return `
+            <tr>
+                <td><strong>${escapeHtml(r.name)}</strong>${badge}</td>
+                <td>${escapeHtml(r.receiving_date || '-')}</td>
+                <td>${escapeHtml(r.car_number || '-')}</td>
+                <td>${Number(r.current_stock || 0).toFixed(0)}속</td>
+                <td><strong>${Number(r.period_used_quantity || 0).toFixed(1)}속</strong></td>
+                <td><strong>${Number(r.period_export_quantity || 0).toFixed(1)}속</strong></td>
+                <td>${escapeHtml(r.product_names || '-')}</td>
+            </tr>`;
+        }).join('');
+    } catch (err){
+        if(periodEl) periodEl.textContent = '조회 일자: -';
+        if(tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#dc2626;">이력 조회 실패: ${escapeHtml(err.message || '오류')}</td></tr>`;
+    }
+}
+
+function searchRawActivityByDate(){
+    const input = document.getElementById('rawActDateInput');
+    const targetDate = (input && input.value) ? input.value : getTodayIsoDate();
+    if(input && !input.value){
+        input.value = targetDate;
+    }
+    loadRawActivityByDate(targetDate);
+}
+
+function moveRawActivityDate(deltaDays){
+    const input = document.getElementById('rawActDateInput');
+    const baseDate = (input && input.value)
+        ? new Date(`${input.value}T00:00:00`)
+        : new Date(`${getTodayIsoDate()}T00:00:00`);
+    if(Number.isNaN(baseDate.getTime())){
+        return;
+    }
+    baseDate.setDate(baseDate.getDate() + deltaDays);
+    const movedDate = `${baseDate.getFullYear()}-${String(baseDate.getMonth() + 1).padStart(2, '0')}-${String(baseDate.getDate()).padStart(2, '0')}`;
+    if(input){
+        input.value = movedDate;
+    }
+    loadRawActivityByDate(movedDate);
+}
+
+function loadTodayRawActivity(){
+    const input = document.getElementById('rawActDateInput');
+    const today = getTodayIsoDate();
+    if(input){
+        input.value = today;
+    }
+    loadRawActivityByDate(today);
+}
+
+function openRawActivityModal(){
+    const modal = document.getElementById('rawActivityModal');
+    if(!modal) return;
+    modal.style.display='block';
+    rawActivityWorkplace = CURRENT_WORKPLACE || 'all';
+    loadTodayRawActivity();
+}
+
+document.getElementById('rawActDateInput').addEventListener('change', function(){
+    if(this.value){
+        loadRawActivityByDate(this.value);
+    }
+});
+
+window.onclick=function(e){
+    if(e.target.classList.contains('modal')){
+        closeModals();
+    }
+}
+</script>
+
+
 {% endblock %}

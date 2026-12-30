@@ -1,0 +1,155 @@
+{% from '_order_parts.html' import exclusions, components with context %}
+{% macro symbol(name) -%}
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ {
+'export':'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+'set':'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+'calendar':'M3 5h18v16H3z M7 3v4m10-4v4M3 10h18M7 14h1m3 0h1m3 0h1M7 17h1m3 0h1',
+'active':'M6 3v18l14-9z','done':'M3 12l6 6L21 6','box':'M2 7l10-5 10 5v11l-10 4-10-4zM2 7l10 4 10-4M12 11v11',
+'edit':'M4 16L17 3l4 4L8 20H4zM14 6l4 4',
+'delete':'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+'detail':'M5 3h11l4 4v14H5zM9 11h7M9 15h7'
+}[name] }}"/></svg>
+{%- endmacro %}
+{% macro assembly_action(item) %}
+{% if item.finished_product_targets|length > 1 %}
+<button class="ord-btn primary" onclick='openSetAssemblyModal({{ item.id }}, {{ item.finished_product_targets|tojson }})'>완제품 조립</button>
+{% else %}
+<form method="POST" action="/schedules/set/assemble/{{ item.id }}" onsubmit="return confirm('완제품 조립 등록 하시겠습니까?')">
+    <input type="hidden" name="finished_product_id" value="{{ item.finished_product_id }}">
+    <button class="ord-btn primary">{{ '추가 조립' if item.assembly_status=='완료' else '완제품 조립' }}</button>
+</form>
+{% endif %}
+{% endmacro %}
+{% macro delete_action(item,key) %}
+<form method="POST" class="ord-delete" action="/schedules/{{ key }}/delete/{{ item.id }}" onsubmit="{% if key == "export" %}return confirm('이 수출 일정을 삭제하시겠습니까?'){% else %}return confirmSetScheduleDelete(this, {{ item.id }}){% endif %}">
+    {% if key == "set" %}<input type="hidden" name="owner_password" value="">{% endif %}
+    <button class="ord-btn ord-remove">{{ symbol('delete') }} 일정 삭제</button>
+</form>
+{% endmacro %}
+{% for key, title, active, completed in [('export','수출',export_in_progress_schedules,export_completed_schedules),('set','세트',set_in_progress_schedules,set_completed_schedules)] %}
+{% set shipping = key == 'export' %}
+{% set rows = active + completed %}
+{% set planned = 'export_quantity' if shipping else 'assembly_target_qty' %}
+{% set today = namespace(qty=today_export_total|default(0) if shipping else 0) %}
+{% if not shipping %}
+    {% for row in rows %}
+        {% for rec in row.completed_assembly_rows if rec.production_date == cal.today %}{% set today.qty = today.qty + (rec.actual_boxes or 0) %}{% endfor %}
+    {% endfor %}
+{% endif %}
+<div id="{{ key }}View" class="order-board" data-kind="{{ key }}" {% if initial_view != key %}style="display:none"{% endif %}>
+    <header class="ord-header">
+        <h2>{{ symbol(key) }} {{ title }} 일정표</h2>
+        <span>{{ '생산 기간 내 영업일에 맞춰 생산 캘린더에 자동 배분됩니다.' if shipping else '반제품 생산과 완제품별 조립 목표를 모두 충족하면 완료됩니다.' }}</span>
+        {% if can_prod %}<button class="ord-btn primary" onclick="open{{ key|capitalize }}Modal()">＋ {{ title }} 일정 추가</button>{% endif %}
+    </header>
+    <div class="ord-metrics" aria-label="전체 등록 일정 기준" title="전체 등록 일정 기준 · 진행 중에는 미착수 포함">
+        {% for name, label, value, unit in [('calendar','등록 일정', rows|length,'건'),('active','진행 중',active|length,'건'),('done','완료',completed|length,'건'),('box','총 수출 계획' if shipping else '총 조립 계획',rows|map(attribute=planned)|select|sum,'박스'),(key,'오늘 수출용 생산' if shipping else '오늘 조립 실적',today.qty,'박스')] %}
+        <div>{{ symbol(name) }}<span>{{ label }}<strong>{{ stats_box(value) }}<small>{{ unit }}</small></strong></span></div>
+        {% endfor %}
+    </div>
+    <div class="ord-tabs" aria-label="일정 상태">
+        {% for state,label,count in [('all','전체',rows|length),('active','진행 중',active|length),('done','완료',completed|length)] %}
+        <button data-status="{{ state }}" aria-pressed="{{ 'true' if state == 'active' else 'false' }}" {% if state=='active' %}title="미착수 포함"{% endif %}>{{ label }} <b>{{ count }}</b></button>
+        {% endfor %}
+    </div>
+    <form class="ord-search">
+        <label>{{ '수출 제품' if shipping else '세트 완제품' }}<select name="product"><option value="">전체</option></select></label>
+        <label>상태<select name="state"><option value="all">전체</option><option value="active" selected>진행 중 전체</option><option value="waiting">미착수</option><option value="started">생산 중</option><option value="done">완료</option></select></label>
+        <div class="ord-dates">
+            <select aria-label="날짜 기준" name="basis"><option value="period">생산 기간</option><option value="complete">완료일</option><option value="actual">실제 생산일</option>{% if shipping %}<option value="cutoff">컷오프</option>{% endif %}</select>
+            <div><input type="date" name="from" aria-label="시작일"> ~ <input type="date" name="to" aria-label="종료일"></div>
+        </div>
+        <input type="search" aria-label="일정 검색" name="term" placeholder="{{ '제품명, PO, 컨테이너, 라인 검색' if shipping else '완제품, 반제품, 코드 검색' }}">
+        <button class="ord-btn primary">검색</button><button type="reset" class="ord-btn">초기화</button>
+        <div class="ord-calendar" hidden>
+            <button type="button" data-month="-1" aria-label="이전 달">‹</button>
+            <input type="month" name="month" aria-label="완료 월" value="{{ cal.today[:7] }}">
+            <button type="button" data-month="1" aria-label="다음 달">›</button>
+            <button type="button" data-month="0">이번 달</button>
+            <div class="ord-days"></div>
+        </div>
+        <output hidden></output>
+    </form>
+    <div class="ord-table">
+        <div class="ord-grid ord-cols" aria-hidden="true">
+            {% for col in ['상태','수출 제품 / PO' if shipping else '세트 완제품','생산 기간','수량 계획','컨테이너 · 라인' if shipping else '반제품 계획','진행 현황','관리'] %}<span>{{ col }}</span>{% endfor %}
+        </div>
+        {% for item in rows %}
+        {% set name = item.product_name if shipping else item.finished_product_name %}
+        {% set targets = [name] if shipping or not item.finished_product_targets else item.finished_product_targets|map(attribute='name')|list %}
+        {% set qty = item[planned] or 0 %}
+        {% set made = item.produced_total if shipping else item.assembly_completed_qty %}
+        {% set started = item.has_started or (not shipping and (made or item.assembly_count)) %}
+        {% set state = 'done' if item.is_completed else ('started' if started else 'waiting') %}
+        {% set rate = made*100/qty if qty else 0 %}
+        <article class="ord-item" data-id="{{ item.id }}" data-state="{{ state }}" data-products="{{ targets|tojson|forceescape }}"
+            data-start="{{ item.production_start_date or '' }}" data-end="{{ item.production_end_date or item.cutoff_date or '' }}"
+            data-cutoff="{{ item.cutoff_date or '' }}" data-complete="{{ item.completed_date or '' }}"
+            data-actual="{% if shipping %}{{ item.actual_dates|join(',') }}{% else %}{{ item.daily_actuals|map(attribute='date')|join(',') }},{{ item.completed_assembly_rows|map(attribute='production_date')|join(',') }}{% endif %}">
+            <div class="ord-grid ord-row" title="행을 눌러 상세 내역 열기">
+                <div><span class="ord-status">{{ '✓ 완료' if item.is_completed else '▶ 생산 중' if started else '○ 미착수' }}</span></div>
+                <div class="ord-product">
+                    <button type="button" class="ord-name" aria-expanded="false" aria-controls="{{ key }}ScheduleDetail{{ item.id }}">{{ targets|join(' / ') or '제품 미지정' }}</button>
+                    {% if shipping %}
+                    {% if item.po_numbers|select|list %}<small>PO {{ item.po_numbers|select|join(' / ') }}</small>{% endif %}
+                    {{ exclusions(item,can_prod) }}
+                    {% else %}<small>{{ item.finished_product_code or '' }}</small>{% endif %}
+                    {% if item.note %}<small>{{ item.note }}</small>{% endif %}
+                </div>
+                <div class="ord-period">
+                    <strong><time>{{ item.production_start_date or '–' }}</time> ~ <time>{{ item.production_end_date or '–' }}</time></strong>
+                    {% if shipping %}<small>컷오프 {{ item.cutoff_date or '–' }}</small>{% endif %}
+                    {% if item.completed_date %}<small>완료 {{ item.completed_date }}</small>{% endif %}
+                </div>
+                <div class="ord-plan">
+                    <strong>{{ stats_box(qty) }}박스</strong>
+                    {% if shipping %}
+                    {% if item.pallet_boxes_per_unit|int > 0 %}<span class="ord-pill">계획 {{ (qty/item.pallet_boxes_per_unit)|round|int }}P</span>{% endif %}
+                    총 {{ item.container_count }}{{ item.unit_label_short }}
+                    {% else %}<small>자동 일정 {{ item.generated_count }}건</small><small>반제품 계획 {{ export_box(item.total_generated_qty) }}</small>{% endif %}
+                </div>
+                <div class="ord-units">
+                {% if shipping %}
+                    {% if item.has_custom_container_quantities %}
+                        {% for n in item.container_box_quantities %}<span>{{ loop.index }}{{ item.unit_label_short }} {{ export_box(n) }}박스</span>{% endfor %}
+                    {% else %}<span>1{{ item.unit_label_short }} {{ export_box(item.boxes_per_container) }}박스</span>{% endif %}
+                    <strong>{% for line in (item.line or '').split(',') if line.strip() %}L{{ line.strip() }} {% else %}라인 미지정{% endfor %}</strong>
+                {% else %}{{ components(item,can_prod) }}{% endif %}
+                </div>
+                <div class="ord-progress">
+                    {% if not shipping %}<small>반제품 {{ item.completed_count }}/{{ item.generated_count }}건 완료</small>{% endif %}
+                    <strong>{{ '' if shipping else '조립 ' }}{{ stats_box(made) }} / {{ stats_box(qty) }}박스</strong>
+                    <progress aria-label="{{ title }} 달성률" value="{{ [100,rate]|min }}" max="100"></progress>
+                    <small>{{ stats_box(rate) }}%{% if shipping and item.external_completed_count %} · 기존 완료 {{ item.external_completed_count }}건 포함{% endif %}</small>
+                    <span class="ord-pill">{{ '✓ 생산 완료' if item.is_completed else ('남은 수량 ' ~ stats_box(qty-made) ~ '박스') if qty>made else '완료 조건 확인' }}</span>
+                </div>
+                <div class="ord-actions">
+                    {% if can_prod and not shipping and not item.is_completed %}{{ assembly_action(item) }}{% endif %}
+                    {% if can_prod and (shipping or item.is_owner) and not item.is_completed %}
+                    <button class="ord-btn" onclick="open{{ key|capitalize }}Modal({{ item.id }})">{{ symbol('edit') }} 일정 수정</button>
+                    {{ delete_action(item,key) }}
+                    {% else %}<button class="ord-btn" aria-expanded="false" aria-controls="{{ key }}ScheduleDetail{{ item.id }}" data-detail>{{ symbol('detail') }} <span>상세보기</span></button>{% endif %}
+                </div>
+            </div>
+            <div class="ord-detail" id="{{ key }}ScheduleDetail{{ item.id }}" hidden>
+                <div class="ord-detail-tools">
+                    <strong>{{ title }} 상세 <span>· {{ targets|join(' / ') or '제품 미지정' }}</span></strong>
+                    <button class="ord-btn" data-detail>상세 접기 ↑</button>
+                    {% if can_prod %}
+                    {% if item.is_completed %}
+                    {% if not shipping %}{{ assembly_action(item) }}{% endif %}
+                    {% if shipping or item.is_owner %}
+                    <button class="ord-btn" onclick="open{{ key|capitalize }}Modal({{ item.id }})">일정 수정</button>
+                    {{ delete_action(item,key) }}
+                    {% endif %}
+                    {% endif %}
+                    {% endif %}
+                </div>
+                {% include '_order_detail.html' %}
+            </div>
+        </article>
+        {% endfor %}
+        <p class="ord-empty" {% if rows %}hidden{% endif %}>조건에 맞는 {{ title }} 일정이 없습니다.</p>
+    </div>
+</div>
+{% endfor %}

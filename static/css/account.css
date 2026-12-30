@@ -1,0 +1,10 @@
+@media screen {
+    body { min-height: 100dvh; line-height: 1.5; background: linear-gradient(145deg,#10243d,#185c84); }
+    .subtitle { color: #526175; }
+    .form-group :is(input,select), button.btn { font-size: 1rem; min-height: 46px; }
+    :focus-visible { outline: 3px solid #0284c7; outline-offset: 2px; }
+}
+@media screen and (max-width: 480px) {
+    body { padding: .75rem; }
+    body > div:first-child { padding: 1.25rem; }
+}

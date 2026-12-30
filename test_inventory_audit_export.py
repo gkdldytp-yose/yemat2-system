@@ -1,4 +1,7 @@
 import unittest
+from io import BytesIO
+
+from openpyxl import load_workbook
 
 from app import create_app
 
@@ -18,7 +21,7 @@ class InventoryAuditExportTestCase(unittest.TestCase):
             }
             session['workplace'] = '2동 신관 2층'
 
-    def test_inventory_audit_export_returns_csv_file(self):
+    def test_inventory_audit_export_returns_excel_workbook(self):
         response = self.client.get(
             '/integrated-management/inventory-audit/export'
             '?inventory_type=all'
@@ -32,7 +35,15 @@ class InventoryAuditExportTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('attachment;', response.headers.get('Content-Disposition', ''))
         self.assertIn('inventory_audit_', response.headers.get('Content-Disposition', ''))
-        self.assertTrue(response.data.startswith(b'\xef\xbb\xbf'))
+        self.assertIn('.xlsx', response.headers['Content-Disposition'])
+        workbook = load_workbook(BytesIO(response.data), read_only=True)
+        try:
+            sheet = workbook['재고조사']
+            headers = next(sheet.iter_rows(min_row=4, max_row=4, values_only=True))
+            self.assertEqual(headers[:4], ('작업장', '카테고리', '코드', '품명'))
+            self.assertEqual(headers[6:9], ('작업장 재고', '총재고', '실재고(작업장)'))
+        finally:
+            workbook.close()
 
 
 if __name__ == '__main__':

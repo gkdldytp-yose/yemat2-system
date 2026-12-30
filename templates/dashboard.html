@@ -65,7 +65,7 @@
 }
 .dashboard-section-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
     gap: 1rem;
     margin-bottom: 1.5rem;
 }
@@ -509,7 +509,10 @@ html[data-theme="dark"] .dashboard-todo-legacy .todo-message-bubble.is-overdue{b
 html[data-theme="dark"] .dashboard-summary-card.schedule{border-color:#3d4787;background:linear-gradient(135deg,#1d2351 0%,#121d2d 72%) !important;}html[data-theme="dark"] .dashboard-summary-card.low-stock{border-color:#74345f;background:linear-gradient(135deg,#35182e 0%,#121d2d 72%) !important;}html[data-theme="dark"] .dashboard-summary-card.raw-shortage{border-color:#76401e;background:linear-gradient(135deg,#3a2014 0%,#121d2d 72%) !important;}html[data-theme="dark"] .dashboard-summary-card.pending-issues{border-color:#245c80;background:linear-gradient(135deg,#102c42 0%,#121d2d 72%) !important;}html[data-theme="dark"] .dashboard-summary-card.monthly-production{border-color:#216b5e;background:linear-gradient(135deg,#10332e 0%,#121d2d 72%) !important;}html[data-theme="dark"] .dashboard-summary-card::after{content:"";position:absolute;top:0;right:0;width:44%;height:100%;background:linear-gradient(135deg,rgba(255,255,255,.045),transparent 62%);pointer-events:none;}
 </style>
 
-<h1>대시보드</h1>
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap">
+    <h1>대시보드</h1>
+    <a class="btn btn-secondary btn-small" href="/?dashboard_ui=overview">새 화면 사용</a>
+</div>
 
 <div class="dashboard-summary-grid">
     <div class="dashboard-summary-card schedule">
@@ -535,11 +538,7 @@ html[data-theme="dark"] .dashboard-summary-card.schedule{border-color:#3d4787;ba
     <div class="dashboard-summary-card monthly-production">
         <div class="dashboard-summary-label">이번달</div>
         <div class="dashboard-summary-value">
-            {% set total = namespace(v=0) %}
-            {% for s in production_stats %}
-                {% set total.v = total.v + s.production_count %}
-            {% endfor %}
-            {{ total.v }}
+            {{ monthly.count }}
         </div>
         <a class="dashboard-summary-link" href="/production">생산 보기</a>
     </div>
@@ -563,7 +562,7 @@ html[data-theme="dark"] .dashboard-summary-card.schedule{border-color:#3d4787;ba
                     {% for s in schedules[:5] %}
                     <tr>
                         <td style="white-space:nowrap;">{{ s.scheduled_date[5:] }}</td>
-                        <td><strong>{{ s.product_name }}</strong></td>
+                        <td>{% if s.production_id %}<a href="{{ url_for('production.production_detail', production_id=s.production_id) }}">{{ s.product_name }}</a>{% else %}{{ s.product_name }} · 생산 기록 미연결{% endif %}</td>
                         <td>{{ s.planned_boxes }}</td>
                         <td>
                             {% if s.display_status == '완료' %}

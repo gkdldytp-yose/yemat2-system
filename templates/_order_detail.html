@@ -1,0 +1,126 @@
+{% macro meter(label,actual,goal) %}
+<div class="od-meter">
+    <div class="od-line"><span>{{ label }} <b>{{ stats_box(actual) }}</b> / {{ stats_box(goal) }}</span>
+        <b>{{ stats_box(actual*100/goal) ~ '%' if goal else '–' }}</b></div>
+    <progress aria-label="{{ label }} 달성률" max="{{ goal or 1 }}" value="{{ actual }}"></progress>
+</div>
+{% endmacro %}
+{% macro stock(pid,name,place,label) %}
+{% if can_prod and pid %}
+<button type="button" class="ord-btn" data-set-stock-deduct="1" data-set-schedule-id="{{ item.id }}"
+    data-product-id="{{ pid }}" data-product-name="{{ name }}" data-workplace="{{ place or item.workplace or '' }}">{{ label }}</button>
+{% endif %}
+{% endmacro %}
+{% macro history(records) %}
+{% for day in records %}
+<div class="od-entry">
+    <div class="od-line">
+        {% if day.detail_url %}<a href="{{ day.detail_url }}">{{ day.date }} ↗</a>{% else %}<b>{{ day.date }}</b>{% endif %}
+        <strong>{{ stats_box(day.actual_boxes) }}{{ '박스' if shipping else day.unit or 'EA' }}
+        {% if shipping and item.pallet_boxes_per_unit|int > 0 %} · {{ "%.1f"|format(day.actual_boxes/item.pallet_boxes_per_unit) }}P{% endif %}</strong>
+    </div>
+    {% if shipping %}
+    {% if day.container_breakdowns or day.container_labels %}
+    <div class="od-tags">
+        {% for c in day.container_breakdowns %}<b>{{ c.label }} · {{ stats_box(c.boxes) }}박스</b>
+        {% else %}{% for label in day.container_labels %}<b>{{ label }}</b>{% endfor %}{% endfor %}
+    </div>
+    {% endif %}
+    {% if day.work_times %}<small>작업 시간 {{ day.work_times|join(' / ') }}시간</small>{% endif %}
+    {% for exp in day.expiry_breakdowns %}<small>소비기한 {{ exp.date }} · {{ stats_box(exp.boxes) }}박스</small>
+    {% else %}{% if day.expiry_dates %}<small>소비기한 {{ day.expiry_dates|join(', ') }}</small>{% endif %}{% endfor %}
+    {% if day.raw_usages %}
+    <div class="od-line">
+        <div>{% for raw in day.raw_usages %}<small>{{ raw.raw_name }} {{ raw.ja_ho or '' }} · {{ stats_box(raw.actual_qty) }}속</small>{% endfor %}</div>
+        <b>수율 {{ stats_box(day.daily_yield_rate) ~ '%' if day.daily_yield_rate is not none else '–' }}</b>
+    </div>
+    {% endif %}
+    {% else %}
+    <div>{{ day.type_label or '반제품' }} · {{ day.product_name or '–' }}</div>
+    <small>소비기한 {{ day.expiry_date or '미입력' }}</small>
+    {% endif %}
+</div>
+{% endfor %}
+{% endmacro %}
+
+<div class="od-grid">
+    <div>
+    {% if shipping %}
+        <section>
+            <h4>{{ item.unit_label_name }}별 진행 <span>{{ item.container_rows|length }}건</span></h4>
+            {% for c in item.container_rows %}
+            <div class="od-entry">
+                <div class="od-line">
+                    <div class="od-tags"><b>{{ c.container_label }}</b>{% if c.po_number %}PO {{ c.po_number }}{% endif %}</div>
+                    <strong class="{{ '' if c.is_completed else 'od-pending' }}">{{ '✓ 완료' if c.is_completed else '잔량 ' ~ stats_box(c.remaining_boxes) ~ '박스' }}
+                    {% if item.pallet_boxes_per_unit|int > 0 %} · {{ "%.1f"|format((c.produced_boxes if c.is_completed else c.remaining_boxes)/item.pallet_boxes_per_unit) }}P{% endif %}</strong>
+                </div>
+                {{ meter('생산 박스',c.produced_boxes,c.target_boxes) }}
+            </div>
+            {% else %}<p>등록된 {{ item.unit_label_name }} 정보가 없습니다.</p>{% endfor %}
+        </section>
+    {% else %}
+        {% set plans = item.finished_product_component_plans or item['items'] %}
+        <section>
+            <h4>반제품 생산 <span>{{ plans|length }}건</span></h4>
+            {% for c in plans %}
+            <div class="od-entry">
+                {% if c.finished_product_name %}<small>{{ c.finished_product_name }} · 계획 {{ stats_box(c.planned_boxes) }}박스</small>{% endif %}
+                <div class="od-line"><b>{{ c.component_product_name }} {{ c.component_product_code or '' }}</b>
+                    <strong class="{{ 'od-pending' if c.remaining_quantity else '' }}">{{ '초과 ' ~ stats_box(c.overproduced_quantity) if c.overproduced_quantity|default(0)>0 else '잔량 ' ~ stats_box(c.remaining_quantity) }}</strong>
+                </div>
+                {{ meter('생산',c.completed_quantity,c.required_quantity) }}
+            </div>
+            {% endfor %}
+        </section>
+        <section>
+            <h4>반제품 재고 <span>이 일정 기준</span></h4>
+            {% for c in item['items'] %}
+            <div class="od-entry">
+                <div class="od-line"><b>{{ c.component_product_name }}</b>{{ stock(c.component_product_id,c.component_product_name,c.workplace,'재고 차감') }}</div>
+                <div class="od-stock">
+                    {% for label,n in [('생산',c.completed_quantity),('조립 사용',c.assembly_used_quantity),('차감',c.stock_deducted_quantity),('잔여 재고',c.available_stock_quantity)] %}
+                    <div><small>{{ label }}</small><strong>{{ stats_box(n) }}</strong></div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </section>
+    {% endif %}
+    </div>
+    <div>
+    {% if not shipping %}
+        <section>
+            <h4>완제품 조립 <span>{{ item.assembly_count }}회{% if item.assembly_in_progress_id %} · 조립 진행 중{% endif %}</span></h4>
+            {% for product in item.finished_product_targets %}
+            {% set added = item.stock_deduction_by_product.get(product.product_id,{}).get('quantity',0) %}
+            {% set count = namespace(total=added) %}
+            {% for a in item.completed_assembly_rows if a.product_id|int == product.product_id|int %}
+                {% set count.total = count.total + (a.actual_boxes or a.planned_boxes or 0) %}
+            {% endfor %}
+            <div class="od-entry">
+                <div class="od-line"><b>{{ product.name or item.finished_product_name }}</b>{{ stock(product.product_id,product.name,product.workplace,'재고 추가') }}</div>
+                {{ meter('조립 박스',count.total,product.planned_boxes or item.assembly_target_qty) }}
+                {% if added %}<small>추가 재고 {{ stats_box(added) }}박스 포함</small>{% endif %}
+                {% if loop.length == 1 %}<small>완제품 재고 {{ stats_box(item.finished_product_current_stock) }}박스</small>{% endif %}
+            </div>
+            {% else %}
+            <div class="od-entry">{{ meter('조립 박스',made,qty) }}{{ stock(item.finished_product_id,item.finished_product_name,item.workplace,'재고 추가') }}</div>
+            {% endfor %}
+            {% for a in item.completed_assembly_rows|reverse %}
+            <div class="od-entry od-line"><a href="/production/{{ a.id }}">{{ a.production_date or '조립 상세' }} ↗</a>
+                <span>{{ a.product_name or '조립 완료' }}</span><strong>{{ stats_box(a.actual_boxes or a.planned_boxes) }}박스</strong></div>
+            {% endfor %}
+        </section>
+    {% endif %}
+        {% set days = item.daily_actuals|reverse|list %}
+        {% set limit = 3 if shipping else 5 %}
+        <section>
+            <h4>일자별 생산 실적 <span>{{ days|length }}건</span></h4>
+            {{ history(days[:limit]) }}
+            {% if days|length > limit %}
+            <details><summary>이전 실적 {{ days|length - limit }}건</summary>{{ history(days[limit:]) }}</details>
+            {% elif not days %}<p>{{ '생산 시작 전입니다. 완료된 실적이 여기에 표시됩니다.' if state == 'waiting' else '완료된 생산 이력이 없습니다.' }}</p>{% endif %}
+        </section>
+    </div>
+</div>

@@ -1,0 +1,174 @@
+@media screen {
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    body { line-height: 1.5; }
+    html[data-theme="light"] { --muted: #52627a; --text-muted: #52627a; }
+    :is(button, input, select, textarea) { font-family: inherit; }
+    :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+        outline: 3px solid #38bdf8;
+        outline-offset: 2px;
+    }
+    :is(button, a, summary) { touch-action: manipulation; }
+    h1, h2, h3, .btn { word-break: keep-all; overflow-wrap: anywhere; }
+    th, td, .badge { font-variant-numeric: tabular-nums; }
+    .nav-menu a { display: flex; align-items: center; min-height: 42px; padding: .65rem .75rem; }
+    .nav-menu a[aria-current] { background: #ffffff24; box-shadow: inset 0 -3px #7dd3fc; }
+    .compact-logout { display: none; }
+    .nav-today-btn { background: #bd490b; }
+    .nav-today-btn:hover { background: #a43e08; }
+    .today-grid > *, .today-list, .today-side, .today-side > * { min-width: 0; }
+    .today-grid :is(.today-alert-title,.today-alert-meta,.today-raw-alert-name,.today-journal-desc,.today-product-tab-name) {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.5;
+    }
+    .today-job-name, .todo-detail, .todo-title { overflow-wrap: anywhere; }
+}
+@media screen and (max-width: 1580px) {
+    .nav-container { grid-template-columns: auto 1fr auto; gap: .5rem; padding: .55rem 1rem; }
+    .nav-menu { grid-area: 2 / 1 / 3 / -1; }
+    .nav-user { grid-column: 3; }
+}
+@media screen and (max-width: 960px) {
+    body .nav-container {
+        display: grid;
+        grid-template-columns: auto 1fr auto auto;
+        gap: 6px;
+        padding: 6px 10px 8px;
+    }
+    .nav-user { display: contents; }
+    .nav-container:not(:has(.nav-today-btn)) { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .nav-container .nav-brand { grid-area: 1 / 1; white-space: nowrap; gap: 5px; font-size: 1rem; }
+    .nav-logo { width: 25px; height: 25px; }
+    .nav-workplace-badge { grid-area: 1 / 2; justify-self: center; }
+    .nav-notify { grid-area: 1 / 3; }
+    .menu-toggle { display: block; grid-area: 1 / 4; width: 42px; height: 42px; line-height: 1; }
+    .nav-menu {
+        display: none;
+        position: absolute;
+        inset: 100% 0 auto;
+        z-index: 2;
+        max-height: calc(100dvh - 104px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: .6rem;
+        background: #172539;
+        box-shadow: 0 12px 18px #0f172a33;
+    }
+    .nav-menu.active { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .nav-menu li a { width: 100%; min-height: 46px; font-size: .93rem; }
+    .compact-logout { display: block; }
+    .nav-user .nav-logout-btn, .nav-profile-role, .nav-today-btn::before, .nav-todo-btn::before { display: none; }
+    .nav-container:has(.nav-today-btn) {
+        grid-template-columns: 1fr 1fr 1fr 1fr;
+        grid-template-rows: auto auto;
+    }
+    .nav-container:has(.nav-today-btn) .nav-workplace-badge { grid-column: 2 / 4; justify-self: start; }
+    .nav-container:has(.nav-today-btn) .nav-notify { grid-column: 3 / 5; justify-self: end; margin-right: 49px; }
+    .menu-toggle { justify-self: end; }
+    .nav-user :is(.nav-today-btn,.nav-todo-btn,.theme-toggle-btn,.nav-profile-btn,.nav-workplace-badge) {
+        min-width: 0;
+        padding: 0 .25rem;
+        gap: .22rem;
+        font-size: .84rem;
+        height: 42px;
+        border-radius: 10px;
+    }
+    .nav-today-btn { grid-area: 2 / 1; }
+    .nav-todo-btn { grid-area: 2 / 2; }
+    .theme-toggle-btn { grid-area: 2 / 3; }
+    .nav-profile-primary { grid-area: 2 / 4; }
+    .nav-user .nav-notify-menu {
+        position: fixed;
+        inset: 54px .5rem auto auto;
+        max-height: calc(100dvh - 65px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    body main { padding: .7rem; padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+    .page-integrated main { width: 100% !important; }
+    main :is(.tabs,.subtabs,.table-container) { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+    main :is(.tab-btn,.subtab-btn) { flex: none; min-height: 42px; }
+    main :is(.field,.form-group,select,input,textarea) { min-width: 0; max-width: 100%; }
+    .modal-content, .modal-box { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 2rem); overflow: auto; }
+    .integrated-calendar-actions, .subcontract-toolbar-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+    .integrated-calendar-actions > * { flex-shrink: 0; }
+    .meeting-eval-grid { grid-template-columns: minmax(0,1fr); }
+    .meeting-eval-card { min-width: 0; overflow-x: auto; }
+    .ledger-filter-grid > * { min-width: 0; }
+}
+@media screen and (max-width: 768px) {
+    main :is(.form-group,.field) :is(input:not([type=checkbox],[type=radio]),select,textarea),
+    main .search-input, .modal :is(input,textarea,select) { font-size: 16px; }
+    body main .btn { min-height: 40px; }
+    main .table-container table { font-size: .875rem; }
+    main .calendar-grid:has(.calendar-header) { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; }
+    .calendar-grid .calendar-header, .calendar-grid .calendar-day {
+        min-width: 0;
+        padding: .38rem 1px;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+    .calendar-grid .calendar-day { min-height: 66px; }
+    .calendar-day .day-number { font-size: 1rem; margin-bottom: .25rem; }
+    .calendar-day :is(.holiday-caption,.day-badge) { font-size: .78rem; padding: 0; word-break: normal; }
+}
+@media screen and (max-width: 480px) {
+    .nav-container .theme-toggle-icon { display: none; }
+    #calendarView .calendar-header-actions { grid-template-columns: minmax(0,1fr); }
+    #calendarView .calendar-header-actions .calendar-special-btn :is(.special-btn-title,.special-btn-sub) {
+        white-space: normal;
+        font-size: .83rem;
+        line-height: 1.35;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .nav-menu a, .btn, .card, .today-job { transition: none; }
+}
+@media screen {
+    main .dashboard-summary-card { padding: .85rem; min-height: 94px; }
+    main .dashboard-summary-label { font-size: .85rem; line-height: 1.4; }
+    main .dashboard-summary-link { font-size: .8rem; min-height: 32px; padding: .3rem .45rem; }
+    main .dashboard-summary-link::after { content: ""; position: absolute; inset: -6px 0; }
+    html[data-theme="light"] .integrated-calendar-legend strong { color: #40536a; }
+}
+@media screen and (max-width: 768px) {
+    .register-shell .step-layout .step-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .4rem; }
+    .register-shell .step-nav .step-nav-btn { display: grid; grid-template-columns: auto 1fr; padding: .55rem; gap: .25rem; }
+    .step-nav-btn .step-state { grid-column: 2; justify-self: start; }
+    .today-list .today-job .today-actions .btn { min-height: 48px; }
+    .today-grid .card-header { margin-bottom: .8rem; }
+}
+@media screen and (max-width: 360px) {
+    main .dashboard-summary-card { padding: .65rem; }
+    main .dashboard-summary-card .dashboard-summary-link { position: static; margin-top: .4rem; }
+}
+@media screen and (max-width: 640px) {
+    .page-integrated .audit-filter-grid { grid-template-columns: minmax(0,1fr) !important; }
+    .audit-filter-actions { flex-wrap: wrap; }
+}
+
+/* Shared application navigation */
+body nav.app-nav {background:#0b1526;border-bottom:1px solid #304660;box-shadow:none}
+body .app-nav :is(a,button,.nav-workplace-badge) {transition:background-color .15s,color .15s,border-color .15s}
+body .app-nav .nav-menu a[aria-current] {background:#0e3965;box-shadow:inset 0 -4px #23abfa}
+@media(min-width:1240px){
+    body .app-nav .nav-container {padding:7px 2.2%;gap:1.2vw}
+    body .app-nav .nav-logo,body .app-nav #themeToggleText {display:none}
+    body .app-nav .nav-brand {padding-right:1.6vw;border-right:1px solid #263a52}
+    body .app-nav .nav-menu {grid-area:auto;gap:.3vw}
+    body .app-nav .nav-menu a {padding:0 .8vw;font-size:clamp(14px,1.08vw,17px);height:47px;border-radius:9px}
+    body .app-nav .nav-menu a[href="/integrated-management"] {color:#56c1ff!important}
+    body .app-nav .nav-user {gap:.55vw;background:none;border:none;box-shadow:none;padding:0}
+    body .app-nav .nav-user :is(a.nav-profile-btn,.nav-today-btn,.nav-workplace-badge,.nav-todo-btn,.theme-toggle-btn,.nav-notify-btn) {
+        background:transparent!important;border:1px solid #43617e!important;border-radius:8px;box-shadow:none;
+        padding:0 .58vw;height:34px;min-height:34px;font-size:13px;
+    }
+    body .app-nav .nav-user .nav-workplace-badge {order:-1;color:#52c3ff;border-color:#138ac9!important}
+}
+@media(min-width:1240px) and (max-width:1540px){
+    body .app-nav .nav-container {padding-inline:1.2%;gap:.6vw}
+    body .app-nav .nav-menu a {padding-inline:.5vw}
+    body .app-nav .nav-user {gap:5px}
+    body .app-nav .nav-menu .admin-btn:before,body .app-nav .nav-profile-role {display:none}
+    body .app-nav .nav-user :is(a.nav-profile-btn,.nav-today-btn,.nav-workplace-badge,.nav-todo-btn) {padding-inline:5px}
+}

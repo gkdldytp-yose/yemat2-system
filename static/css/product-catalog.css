@@ -1,0 +1,121 @@
+#catalog {
+    --accent:#086b62;
+    --tint:#e0f6f1;
+    --warn:#934714;
+    --warn-bg:#fff2e2;
+    --danger:#b12441;
+    color:var(--text-primary);
+    font-variant-numeric:tabular-nums;
+    overflow-wrap:anywhere;
+}
+html[data-theme=dark] #catalog {
+    --accent:#83efdb;
+    --tint:#123936;
+    --warn:#ffce8d;
+    --warn-bg:#3c2a1e;
+    --danger:#ffafbb;
+}
+#catalog [hidden] {display:none!important}
+#catalog :is(a,button) {text-decoration:none;cursor:pointer;font-weight:750}
+#catalog :is(button,input,select), .catalog-actions a, #catalogClassic {
+    display:inline-flex;align-items:center;justify-content:center;gap:.4rem;
+    min-height:42px;min-width:0;padding:.5rem .8rem;border-radius:10px;
+    color:var(--text-primary);background:var(--input-bg);border:1px solid var(--input-border);font-size:.9rem;
+}
+#catalog :is(input,select) {width:100%;font-size:1rem}
+#catalog :is(button,a):hover {border-color:var(--accent)}
+#catalog :is(button,a,input,select):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.catalog-title,.catalog-categories,.catalog-actions,.catalog-meta,#catalogForm footer {
+    display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;
+}
+.catalog-title {margin-bottom:1rem}
+.catalog-title h1 {margin:0 auto 0 0}
+#catalog small,.catalog-summary,.catalog-meta {font-size:.84rem;color:var(--text-secondary);font-weight:600}
+#catalog .catalog-primary {background:#08796f;color:white;border-color:transparent}
+.catalog-tools,.catalog-group,#catalogDialog {
+    background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:16px;
+}
+.catalog-tools {padding:1rem;display:grid;gap:.85rem}
+.catalog-query {display:grid;grid-template-columns:minmax(0,1fr) minmax(12rem,22%) auto;gap:.5rem}
+.catalog-summary {margin:1rem 0 .65rem}
+#catalog [data-cat] {--tone:#6c82a5}
+#catalog [data-cat="식탁"] {--tone:#0ea689}
+#catalog [data-cat="김밥"] {--tone:#df8528}
+#catalog [data-cat="유기"] {--tone:#418bf1}
+#catalog [data-cat="세트"] {--tone:#d95398}
+#catalog [data-cat="무트레이"] {--tone:#9771e5}
+#catalog [data-cat="자반"] {--tone:#e85459}
+#catalog [data-cat="도시락"] {--tone:#1a9abc}
+#catalog [data-cat="생김"] {--tone:#78a142}
+#catalog [data-cat="전장"] {--tone:#8863b8}
+.catalog-categories button::before,.catalog-group h2::before {
+    content:'';display:inline-block;width:.62rem;height:.62rem;border-radius:50%;background:var(--tone);
+}
+#catalog .catalog-categories button[aria-pressed=true] {
+    border-color:var(--tone);background:color-mix(in srgb,var(--tone) 19%,var(--panel-bg));
+}
+.catalog-categories b {color:var(--text-secondary)}
+.catalog-group {overflow:hidden;margin-bottom:1.25rem}
+.catalog-group header,.catalog-group article {
+    display:grid;align-items:center;gap:.65rem;
+    grid-template-columns:minmax(13rem,1fr) 5.3rem 4.3rem 3.6rem 5.8rem 4.7rem 21rem;
+    padding:.85rem 1.1rem;
+}
+.catalog-group header {
+    background:color-mix(in srgb,var(--tone) 15%,var(--panel-bg));
+    border-left:5px solid var(--tone);padding-left:calc(1.1rem - 5px);
+    color:var(--text-secondary);font-size:.83rem;font-weight:700;
+}
+#catalog .catalog-group h2 {
+    display:flex;align-items:center;gap:.55rem;margin:0;padding:0;border:none;
+    color:var(--text-primary);font-size:1.16rem;
+}
+.catalog-group article {border-top:1px solid var(--panel-border)}
+.catalog-group article:is(:hover,:focus-within) {background:color-mix(in srgb,var(--tone) 6%,var(--panel-bg))}
+.catalog-name {color:var(--text-primary);font-size:1rem;line-height:1.5}
+.catalog-name:hover {color:var(--accent)}
+.catalog-meta {margin-top:.3rem}
+.catalog-meta b,.catalog-variant {color:var(--accent);background:var(--tint);padding:.2rem .45rem;border-radius:6px;font-size:.79rem}
+.catalog-value,.catalog-group header > span {text-align:right}
+.catalog-value {font-size:.94rem;font-weight:700}
+.catalog-value small {display:none}
+.catalog-sok {color:var(--accent)}
+.catalog-actions {justify-content:flex-end;gap:.4rem}
+.catalog-group header > span:last-child {text-align:center}
+#catalog .catalog-actions :is(a,button) {padding:.45rem .65rem;font-size:.85rem}
+#catalog .catalog-actions .catalog-bom {color:var(--accent);background:var(--tint);border-color:transparent}
+#catalog .catalog-actions .missing {color:var(--warn);background:var(--warn-bg);border-color:transparent}
+.catalog-empty {text-align:center;padding:2rem}
+#catalogDialog {width:min(620px,95vw);max-height:92dvh;margin:auto;color:var(--text-primary);padding:1.25rem}
+#catalogDialog::backdrop {background:rgba(5,12,24,.68)}
+#catalogForm h2 {font-size:1.1rem;margin-bottom:1rem}
+.catalog-fields {display:grid;gap:.85rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.catalog-fields label {display:grid;gap:.35rem;font-size:.87rem;color:var(--text-secondary);font-weight:750}
+.catalog-fields input[readonly] {opacity:.8}
+#catalogForm footer {justify-content:flex-end;margin-top:1.25rem}
+#catalog #catalogDelete {color:var(--danger);margin-right:auto}
+@media(prefers-reduced-motion:no-preference) {
+    #catalog :is(button,a):hover {transition:border-color .14s ease}
+    #catalogDialog[open] {animation:catalog-open .14s ease-out}
+    @keyframes catalog-open {from {opacity:.5;transform:translateY(5px)}}
+}
+@media(max-width:1190px){
+    .catalog-group header {display:block}
+    .catalog-group header > span {display:none}
+    .catalog-group article {grid-template-columns:repeat(5,minmax(0,1fr));gap:.85rem}
+    .catalog-identity,.catalog-actions {grid-column:1/-1}
+    .catalog-value {text-align:left}
+    .catalog-value small {display:block;margin-bottom:.25rem}
+    .catalog-actions {justify-content:flex-start}
+}
+@media(max-width:640px){
+    .catalog-title h1 {width:100%}
+    .catalog-query {grid-template-columns:1fr auto}
+    #catalogSearch {grid-column:1/-1}
+    .catalog-tools,.catalog-group article {padding:.8rem}
+    .catalog-group article {grid-template-columns:repeat(3,minmax(0,1fr))}
+    .catalog-fields {grid-template-columns:minmax(0,1fr)}
+    #catalog :is(button,input,select),#catalog .catalog-actions a {min-height:44px}
+    #catalog .catalog-actions :is(button,a) {font-size:.8rem;padding:.45rem}
+    #catalog .catalog-categories button {padding:.45rem .55rem}
+}

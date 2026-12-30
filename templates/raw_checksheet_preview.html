@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>원재료 입·출고 점검표</title>
     <style>
         @page { size: A4 portrait; margin: 0; }
@@ -542,9 +543,10 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="/static/css/preview.css">
 </head>
 <body>
-<div class="sheet">
+
     <div class="preview-actions">
         <div class="preview-copy">
             <div class="preview-title">원재료 점검표 미리보기</div>
@@ -564,6 +566,9 @@
         </div>
     </div>
 
+<p class="preview-hint">표를 좌우로 밀어 나머지 열을 확인하세요.</p>
+<div class="preview-scroll" role="region" aria-label="인쇄 미리보기" tabindex="0">
+<div class="sheet">
         <table class="header-table">
         <colgroup>
             <col style="width:10.523%">
@@ -724,6 +729,7 @@
     </table>
 </div>
 
+</div>
 <script>
 document.title = '원재료 입·출고 점검표';
 let noteEditEnabled = false;

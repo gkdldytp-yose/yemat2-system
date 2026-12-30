@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>부재료 입·출고 점검표</title>
     <style>
         @page { size: A4 landscape; margin: 0; }
@@ -309,10 +310,10 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="/static/css/preview.css">
 </head>
 <body>
-<div class="sheet">
-    <div class="actions">
+<div class="actions">
         <button type="button" onclick="changePreviewZoom(-0.1)">축소</button>
         <button type="button" onclick="resetPreviewZoom()">기본</button>
         <span id="previewZoomStatus" class="zoom-status">100%</span>
@@ -320,6 +321,9 @@
         <button type="button" onclick="window.print()">A4 출력</button>
     </div>
 
+<p class="preview-hint">표를 좌우로 밀어 나머지 열을 확인하세요.</p>
+<div class="preview-scroll" role="region" aria-label="인쇄 미리보기" tabindex="0">
+<div class="sheet">
     <table>
         <colgroup>
             <col style="width:8%">
@@ -442,6 +446,7 @@
             <td class="company-name">예맛상사(주)</td>
         </tr>
     </table>
+</div>
 </div>
 <script>
 const previewZoomStorageKey = 'material_checksheet_preview_zoom';

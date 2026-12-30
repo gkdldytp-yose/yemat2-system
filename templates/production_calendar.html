@@ -1,0 +1,115 @@
+{% macro icon(name) -%}
+<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{ {
+'calendar':'M3 5h18v16H3z M7 3v4m10-4v4M3 10h18M7 14h1m3 0h1m3 0h1M7 17h1m3 0h1',
+'week':'M3 5h18v16H3zM3 10h18M9 10v11m6-11v11M7 3v4m10-4v4',
+'day':'M3 5h18v16H3zM3 10h18M7 3v4m10-4v4',
+'list':'M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13',
+'stats':'M3 20V10h4v10zM10 20V4h4v16zM17 20V7h4v13z',
+'export':'M2 14l10-4 10 4-3 5M5 19l-3-5M6 12V6h12v6M10 6V3h4v3M2 21q3-3 6 0 4-3 8 0 3-3 6 0',
+'set':'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+'requirements':'M19 13v8H3V5h10M8 11l4 4 10-11',
+'capacity':'M5 2h14v20H5zM8 6h8v3H8zM9 13h1m4 0h1m-6 4h1m4 0h1',
+'note':'M3 3h9l10 10-9 9L3 12zM8 8h1',
+'plus':'M12 3v18M3 12h18','bolt':'M14 2L4 14h7l-1 8 10-12h-7z',
+'gear':'M10 2h4l1 3 3 1 3 1-2 5 2 5-3 1-3 1-1 3h-4l-1-3-3-1-3-1 2-5-2-5 3-1 3-1zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'
+}[name] }}"/></svg>
+{%- endmacro %}
+<div id="pc-shell" data-view="{{ initial_view }}">
+    <div class="pc-title">
+        <h1>생산 스케줄</h1><span>월별 생산 계획과 완료 현황을 한눈에 관리할 수 있습니다.</span>
+        <a href="/production" class="pc-primary no-print">{{ icon('gear') }} 생산 관리</a>
+    </div>
+    <aside class="pc-side no-print">
+        {% for key, label, source in [('export','수출용 생산','export'), ('set','세트 조립','set_assembly')] %}
+        {% set plans = calendar_rows|selectattr('source','equalto',source)|list %}
+        {% set done = plans|selectattr('is_completed')|list %}
+        {% set plan_qty = plans|map(attribute='planned_boxes')|select|sum %}
+        {% set actual = done|map(attribute='actual_boxes')|select|sum %}
+        <section class="pc-summary ord-summary-{{ key }}">
+            <h3>{{ icon('stats') }} {{ month_start.month }}월 {{ label }} 현황</h3>
+            <div><b>계획</b><span>{{ plans|length }}건</span><strong>{{ cal.format_qty(plan_qty) }}박스</strong></div>
+            <div><b>실적</b><span>{{ done|length }}건</span><strong>{{ cal.format_qty(actual) }}박스</strong></div>
+            <div title="캘린더의 월별 {{ label }} 일정 기준"><b>달성률</b><em>{{ '%.1f%%'|format(actual*100/plan_qty) if plan_qty else '–' }}</em></div>
+        </section>
+        {% endfor %}
+        <section class="pc-summary ord-summary-main">
+            <h3>{{ icon('stats') }} {{ month_start.month }}월 생산 현황</h3>
+            {% for label, count in [('계획',cal.count),('실적',cal.completed)] %}
+            {% set idx = loop.index0 %}
+            <div><b>{{ label }}</b><span>{{ count }}건</span><strong>
+                {% for unit, pair in cal.totals.items() %}{{ cal.format_qty(pair[idx]) }}{{ unit }}{% if not loop.last %}<br>{% endif %}{% else %}0박스{% endfor %}
+            </strong></div>
+            {% endfor %}
+            <div title="해당 월 일정의 완료 박스 수 ÷ 계획 박스 수"><b>달성률</b><em>{{ cal.rate }}</em></div>
+        </section>
+        <section id="pc-menu" role="tablist" aria-label="생산 스케줄 메뉴">
+            <h3>{{ icon('bolt') }} 빠른 메뉴</h3>
+            {% for key,label in [('calendar','캘린더'),('export','수출 일정표'),('set','세트 일정표'),('requirements','필요 원·부자재 체크'),('capacity','생산 가능량 계산기'),('stats','생산통계')] %}
+            {% if key != 'set' or set_finished_products or set_schedules %}
+            <button data-view="{{ key }}" role="tab" aria-selected="{{ 'true' if initial_view==key else 'false' }}" onclick="switchView('{{ key }}')">{{ icon(key) }}{{ label }}</button>
+            {% endif %}
+            {% endfor %}
+        </section>
+    </aside>
+    <section id="calendarView" data-today="{{ cal.today }}" data-mode="month" {% if initial_view != 'calendar' %}style="display:none"{% endif %}>
+        <div class="pc-tools no-print">
+            <div class="pc-period">
+                <button data-step="-1" aria-label="이전 기간">‹</button>
+                <strong>{{ icon('calendar') }} <span id="currentMonth" aria-live="polite">{{ month_start.year }}년 {{ month_start.month }}월</span></strong>
+                <button data-step="1" aria-label="다음 기간">›</button>
+                <button id="pc-today">오늘</button>
+            </div>
+            <div class="pc-modes">
+                {% for mode,label in [('month','월간'),('week','주간'),('day','일간'),('list','목록')] %}
+                <button data-mode="{{ mode }}">{{ icon('calendar' if mode=='month' else mode) }}{{ label }}</button>
+                {% endfor %}
+            </div>
+            <div class="pc-actions">
+                {% if can_manage_schedule %}
+                <button id="pc-note">{{ icon('note') }}특이사항 등록</button>
+                <button id="pc-add" class="pc-primary">{{ icon('plus') }}스케줄 추가</button>
+                {% endif %}
+                {% if user.is_admin %}<a href="{{ url_for('production.work_days', year=month_start.year, month=month_start.month) }}">{{ icon('day') }}근무일 관리</a>{% endif %}
+            </div>
+        </div>
+        <strong id="printMonth" class="print-only">{{ month_start.year }}년 {{ month_start.month }}월</strong>
+        <div class="pc-week">{% for w in '일월화수목금토' %}<b>{{ w }}</b>{% endfor %}</div>
+        <div id="calendarDays">
+            {% for d in cal.days %}
+            {% if not d %}<div class="pc-pad"></div>{% else %}
+            <article class="pc-date {{ d.work.day_class }}" data-date="{{ d.date }}" {% if d.date == cal.today %}aria-current="date"{% endif %}>
+                <div class="pc-top">
+                    <button aria-label="{{ d.date }} 일간 보기">{{ d.day }}<span>일 ({{ '일월화수목금토'[loop.index0 % 7] }})</span></button>
+                    {% if d.work.text and (d.work.text!='근무' or loop.index0%7 in [0,6]) %}<b class="{{ d.work.class_name }}">{{ d.work.text }}</b>{% endif %}
+                    {% if d.caption %}<small>{{ d.caption }}</small>{% endif %}
+                </div>
+                <div class="pc-notes"></div>
+                {% for row in d.rows %}
+                <div class="pc-job" data-state="{{ 'done' if row.is_completed else 'running' if row.status == '진행중' else 'planned' }}">
+                    <a title="계획 {{ cal.format_qty(row.planned_boxes) }}{{ row.quantity_unit }}" href="{{ '/production/' ~ row.production_id if row.production_id else '/schedules/' ~ d.date }}">
+                        <div class="pc-labels">
+                            <b>{% if row.is_completed %}✓ 완료{% elif row.status == '진행중' %}▶ 진행중{% else %}○ {{ row.status or '예정' }}{% endif %}</b>
+                            {% if row.entry_label %}<span>{{ row.entry_label }}</span>{% endif %}
+                            {% if row.source == 'export' %}<span>수출 {{ row.export_container_label }}</span>{% elif row.source == 'set_assembly' %}<span>세트 조립</span>{% endif %}
+                        </div>
+                        <strong>{{ row.product_name or '상품 미지정' }}</strong>
+                        <div class="pc-qty">
+                            <strong>{% if row.is_completed %}<small>계획 {{ cal.format_qty(row.planned_boxes) }}{{ row.quantity_unit }} · </small>실적 {{ cal.format_qty(row.actual_boxes) }}{% else %}계획 {{ cal.format_qty(row.planned_boxes) }}{% endif %}{{ row.quantity_unit }}</strong>
+                            {% for line in (row.line|string).split(',') if line.strip() %}<span>L{{ line.strip() }}</span>{% endfor %}
+                        </div>
+                    </a>
+                    {% if can_manage_schedule and not row.is_completed %}
+                    <button class="pc-delete" aria-label="{{ row.product_name }} 일정 삭제" onclick="deleteScheduleFromCalendar({{ row.id }},false,{{ (row.source=='export')|tojson }})">×</button>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% if not d.rows %}<p>생산 일정 없음</p>{% endif %}
+                {% if can_manage_schedule %}<button class="pc-new">＋ 일정 추가</button>{% endif %}
+            </article>
+            {% endif %}
+            {% endfor %}
+        </div>
+        <p id="pc-empty" hidden>이번 달에 등록된 일정이나 특이사항이 없습니다.</p>
+    </section>
+</div>
+<script defer src="/static/production-calendar.js"></script>

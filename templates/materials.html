@@ -1,1499 +1,10 @@
 {% extends "base.html" %}
 {% block title %}부자재 관리{% endblock %}
 {% block extra_css %}
-<style>
-.cat-filters{display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:1rem;overflow-x:auto;-webkit-overflow-scrolling:touch;}
-.cat-btn{padding:0.35rem 0.9rem;border-radius:999px;border:1px solid #e5e7eb;background:white;font-size:0.8rem;font-weight:700;color:#374151;text-decoration:none;white-space:nowrap;transition:all 0.2s;}
-.cat-btn.active{background:#111827;border-color:#111827;color:white;box-shadow:0 6px 16px rgba(17,24,39,0.18);}
-.cat-btn:hover{border-color:#9ca3af;}
-.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:500;align-items:center;justify-content:center;padding:1rem;}
-.modal-box{background:white;border-radius:12px;padding:1.5rem;max-width:500px;width:100%;max-height:90vh;overflow-y:auto;}
-.material-edit-modal .form-group label{color:#0f172a;font-weight:800;}
-.material-edit-modal input,
-.material-edit-modal select{
-    background:#ffffff;
-    color:#0f172a;
-    border:1px solid #cbd5e1;
-    border-radius:12px;
-}
-.material-edit-modal input[readonly]{
-    background:#f1f5f9;
-    color:#475569;
-}
-.material-edit-modal input:focus,
-.material-edit-modal select:focus{
-    border-color:#60a5fa;
-    box-shadow:0 0 0 3px rgba(96,165,250,.18);
-    outline:none;
-}
-.material-add-card{
-    display:none;
-    margin-top:1rem;
-    margin-bottom:1rem;
-    border:2px solid #667eea;
-    border-radius:18px;
-    background:
-        radial-gradient(circle at top right, rgba(96,165,250,.16), transparent 34%),
-        linear-gradient(180deg,#ffffff 0%,#f8fbff 100%);
-    box-shadow:0 18px 36px rgba(59,130,246,.12);
-}
-.material-add-card h2{margin-bottom:1rem;}
-.material-add-card .material-add-code-input{
-    border:1px solid #667eea;
-    background:#f8faff;
-}
-.material-add-card .material-add-readonly{
-    background:#f1f5f9;
-    color:#475569;
-}
-.material-add-actions{
-    display:flex;
-    justify-content:flex-end;
-    gap:.5rem;
-    margin-top:.75rem;
-}
-@media (max-width: 768px) {
-    .modal-box{padding:1rem;border-radius:8px;}
-    .material-header-grid{grid-template-columns:repeat(2,minmax(130px,1fr));}
-}
-@media (max-width: 600px) {
-    .cat-filters{flex-wrap:nowrap;overflow-x:auto;gap:0.35rem;}
-    .cat-btn{flex:0 0 auto;}
-    .mat-toolbar{flex-direction:column;align-items:stretch;gap:0.5rem;}
-    .mat-toolbar form{width:100%;}
-    .mat-toolbar .search-input{min-width:0;width:100%;}
-    .mat-actions{width:100%;justify-content:flex-end;}
-    .lot-inline-form{grid-template-columns:1fr 1fr;}
-    .lot-inline-form .btn{width:100%;}
-}
-.btn-reset{display:inline-flex;align-items:center;padding:0 8px;color:#9ca3af;text-decoration:none;font-size:0.8rem;transition:color 0.2s;}
-.btn-reset:hover{color:#ef4444;}
-.mat-name-link{color:inherit;text-decoration:none;font-weight:700;cursor:pointer;}
-.mat-name-link:hover{text-decoration:underline;}
-.material-modal{max-width:1100px;padding:1.25rem;background:#f8fafc;border:1px solid #dbe5f0;}
-.material-modal-top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:0.6rem;padding-bottom:0.6rem;border-bottom:1px solid #e2e8f0;}
-.material-header-grid{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:0.55rem;margin:0.75rem 0 1rem;}
-.material-header-item{background:#fff;border:1px solid #dbe5f0;border-radius:10px;padding:0.6rem 0.7rem;box-shadow:0 1px 2px rgba(15,23,42,0.04);}
-.material-header-item .label{font-size:0.72rem;color:#64748b;display:block;margin-bottom:0.2rem;}
-.material-header-item .value{font-size:0.92rem;font-weight:800;color:#0f172a;word-break:break-all;}
-.material-log-total{font-size:0.84rem;font-weight:900;color:#0f172a;}
-.material-log-total span{margin-left:.2rem;}
-.material-detail-tabs{display:flex;gap:0.4rem;margin-bottom:0.75rem;}
-.material-detail-tab{padding:0.46rem 0.95rem;border:1px solid #cbd5e1;border-radius:999px;background:#fff;font-weight:800;cursor:pointer;}
-.material-detail-tab.active{background:#0f172a;color:#fff;border-color:#0f172a;box-shadow:0 4px 12px rgba(15,23,42,0.2);}
-.material-row-actions{white-space:nowrap;text-align:center;}
-.material-action-group{display:inline-flex;align-items:center;gap:.3rem;padding:.28rem;border:1px solid #dbe5f0;border-radius:12px;background:#f8fafc;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 3px 9px rgba(15,23,42,.06);}
-.material-action-group form{display:contents;}
-.material-action-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:.28rem;min-width:46px;min-height:30px;padding:.32rem .5rem!important;border:1px solid transparent!important;border-radius:8px!important;font-size:.73rem!important;font-weight:800!important;letter-spacing:-.02em;box-shadow:none!important;transition:transform .16s ease,box-shadow .16s ease,filter .16s ease!important;}
-.material-action-btn::before{font-size:.86rem;font-weight:900;line-height:1;}
-.material-action-btn:hover{transform:translateY(-1px);filter:brightness(1.03);box-shadow:0 5px 12px rgba(15,23,42,.16)!important;}
-.material-action-btn:focus-visible{outline:3px solid rgba(37,99,235,.28);outline-offset:2px;}
-.material-action-detail{background:linear-gradient(135deg,#0f766e,#0d9488)!important;border-color:#14b8a6!important;color:#fff!important;}
-.material-action-detail::before{content:'⌕';}
-.material-action-edit{background:linear-gradient(135deg,#2563eb,#3b82f6)!important;border-color:#60a5fa!important;color:#fff!important;}
-.material-action-edit::before{content:'✎';}
-.material-action-delete{background:linear-gradient(135deg,#dc2626,#ef4444)!important;border-color:#f87171!important;color:#fff!important;}
-.material-action-delete::before{content:'×';font-size:1.05rem;}
-.material-panel{display:none;}
-.material-panel.active{display:block;}
-.material-panel table{font-size:0.88rem;background:#fff;border-radius:8px;overflow:hidden;}
-.material-panel thead th{position:sticky;top:0;background:#eef3f9;z-index:1;}
-.material-panel tbody tr:nth-child(even){background:#f8fafc;}
-.lot-actions{display:flex;gap:0.3rem;white-space:nowrap;}
-.lot-code{display:inline-block;font-family:Consolas,Monaco,monospace;font-size:0.78rem;background:#eef3f9;border:1px solid #d6e0ec;border-radius:6px;padding:0.2rem 0.35rem;color:#0f172a;}
-.lot-trace-btn{
-    display:inline-flex;
-    align-items:center;
-    justify-content:flex-start;
-    width:100%;
-    text-align:left;
-    cursor:help;
-    transition:border-color .15s ease, box-shadow .15s ease, background .15s ease, transform .15s ease;
-}
-.lot-trace-btn:hover{
-    border-color:#60a5fa;
-    background:#eff6ff;
-    box-shadow:0 0 0 3px rgba(59,130,246,.12);
-    transform:translateY(-1px);
-}
-.trace-filter-banner{
-    display:none;
-    align-items:center;
-    justify-content:space-between;
-    gap:.75rem;
-    flex-wrap:wrap;
-    margin:0 0 .7rem;
-    padding:.72rem .85rem;
-    border:1px solid #bfdbfe;
-    border-radius:14px;
-    background:linear-gradient(135deg,#eff6ff 0%,#f8fbff 100%);
-}
-.trace-filter-banner.active{display:flex;}
-.trace-filter-copy{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;min-width:0;}
-.trace-filter-badge{
-    display:inline-flex;
-    align-items:center;
-    padding:.22rem .56rem;
-    border-radius:999px;
-    background:#dbeafe;
-    color:#1d4ed8;
-    font-size:.72rem;
-    font-weight:900;
-}
-.trace-filter-text{
-    font-size:.82rem;
-    color:#334155;
-    line-height:1.45;
-}
-.trace-filter-text strong{color:#0f172a;}
-.trace-filter-reset{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    border:1px solid #cbd5e1;
-    border-radius:999px;
-    background:#fff;
-    color:#334155;
-    padding:.42rem .78rem;
-    font-size:.78rem;
-    font-weight:800;
-    cursor:pointer;
-}
-.trace-filter-reset:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;}
-.previous-lot-toggle-btn{
-    display:inline-flex;
-    align-items:center;
-    gap:.7rem;
-    min-height:46px;
-    padding:.62rem .95rem;
-    border:1px solid #93c5fd;
-    border-radius:16px;
-    background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 52%,#eef6ff 100%);
-    color:#0f172a;
-    box-shadow:0 10px 24px rgba(37,99,235,.14), inset 0 1px 0 rgba(255,255,255,.65);
-    cursor:pointer;
-    transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease, background .18s ease;
-}
-.previous-lot-toggle-btn:hover{
-    transform:translateY(-1px);
-    border-color:#60a5fa;
-    box-shadow:0 14px 30px rgba(37,99,235,.2), 0 0 0 4px rgba(59,130,246,.12);
-}
-.previous-lot-toggle-btn:focus-visible{
-    outline:none;
-    box-shadow:0 0 0 4px rgba(59,130,246,.18), 0 14px 30px rgba(37,99,235,.2);
-}
-.previous-lot-toggle-btn.active{
-    border-color:#2563eb;
-    background:linear-gradient(135deg,#2563eb 0%,#3b82f6 58%,#60a5fa 100%);
-    color:#fff;
-    box-shadow:0 16px 34px rgba(37,99,235,.28), 0 0 22px rgba(96,165,250,.24);
-}
-.previous-lot-toggle-btn:disabled{
-    cursor:not-allowed;
-    opacity:.72;
-    transform:none;
-    box-shadow:0 6px 14px rgba(148,163,184,.14);
-}
-.previous-lot-toggle-btn:disabled:hover{
-    border-color:#93c5fd;
-    box-shadow:0 6px 14px rgba(148,163,184,.14);
-}
-.previous-lot-toggle-icon{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    width:28px;
-    height:28px;
-    border-radius:999px;
-    background:rgba(255,255,255,.72);
-    color:#2563eb;
-    font-size:.88rem;
-    font-weight:900;
-    flex:0 0 auto;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.75);
-}
-.previous-lot-toggle-btn.active .previous-lot-toggle-icon{
-    background:rgba(255,255,255,.2);
-    color:#fff;
-}
-.previous-lot-toggle-copy{
-    display:flex;
-    flex-direction:column;
-    align-items:flex-start;
-    gap:.05rem;
-    min-width:0;
-}
-.previous-lot-toggle-title{
-    font-size:.83rem;
-    font-weight:900;
-    line-height:1.15;
-    letter-spacing:.01em;
-}
-.previous-lot-toggle-sub{
-    font-size:.7rem;
-    font-weight:700;
-    color:#475569;
-    line-height:1.2;
-}
-.previous-lot-toggle-btn.active .previous-lot-toggle-sub{color:rgba(255,255,255,.88);}
-.previous-lot-toggle-badge{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    min-width:32px;
-    height:28px;
-    padding:0 .55rem;
-    border-radius:999px;
-    background:#fff;
-    color:#1d4ed8;
-    font-size:.78rem;
-    font-weight:900;
-    box-shadow:0 4px 10px rgba(37,99,235,.14);
-}
-.previous-lot-toggle-btn.active .previous-lot-toggle-badge{
-    background:rgba(255,255,255,.18);
-    color:#fff;
-    box-shadow:none;
-}
-.previous-lot-toggle-arrow{
-    font-size:1rem;
-    font-weight:900;
-    color:#1d4ed8;
-    transform:rotate(0deg);
-    transition:transform .18s ease, color .18s ease;
-}
-.previous-lot-toggle-btn.active .previous-lot-toggle-arrow{
-    color:#fff;
-    transform:rotate(180deg);
-}
-.previous-lot-panel{display:none;margin:0 0 .85rem;padding:.85rem .95rem;border:1px solid #dbe5f0;border-radius:16px;background:linear-gradient(180deg,#ffffff,#f8fbff);}
-.previous-lot-panel.active{display:block;}
-.previous-lot-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.7rem;}
-.previous-lot-title{font-size:.84rem;font-weight:900;color:#0f172a;}
-.previous-lot-caption{font-size:.76rem;color:#64748b;line-height:1.45;}
-.previous-lot-search{
-    display:flex;
-    align-items:center;
-    gap:.55rem;
-    min-width:min(100%, 300px);
-    padding:.5rem .72rem;
-    border:1px solid #d7e3f4;
-    border-radius:14px;
-    background:linear-gradient(180deg,#ffffff,#f8fbff);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.7), 0 6px 16px rgba(15,23,42,.05);
-}
-.previous-lot-search-icon{
-    color:#3b82f6;
-    font-size:.82rem;
-    font-weight:900;
-    flex:0 0 auto;
-}
-.previous-lot-search-input{
-    width:100%;
-    min-width:0;
-    border:none;
-    background:transparent;
-    color:#0f172a;
-    font-size:.81rem;
-    font-weight:700;
-}
-.previous-lot-search-input::placeholder{color:#94a3b8;}
-.previous-lot-search-input:focus{outline:none;}
-.previous-lot-list{display:flex;gap:.55rem;flex-wrap:wrap;}
-.previous-lot-chip{
-    display:inline-flex;
-    flex-direction:column;
-    align-items:flex-start;
-    gap:.14rem;
-    min-width:124px;
-    padding:.52rem .72rem;
-    border:1px solid #dbe2ea;
-    border-radius:14px;
-    background:#fff;
-    color:#0f172a;
-    cursor:help;
-    box-shadow:0 6px 16px rgba(15,23,42,.05);
-    transition:border-color .15s ease, box-shadow .15s ease, transform .15s ease, background .15s ease;
-}
-.previous-lot-chip:hover{
-    border-color:#60a5fa;
-    background:#eff6ff;
-    box-shadow:0 0 0 3px rgba(59,130,246,.12);
-    transform:translateY(-1px);
-}
-.previous-lot-code{font-family:Consolas,Monaco,monospace;font-size:.78rem;font-weight:800;color:#1e3a8a;line-height:1.25;}
-.previous-lot-meta{font-size:.72rem;color:#64748b;line-height:1.35;}
-.previous-lot-empty{font-size:.8rem;color:#64748b;padding:.2rem 0;}
-@media (max-width: 640px){
-    .previous-lot-toggle-btn{width:100%;justify-content:space-between;}
-    .previous-lot-toggle-copy{flex:1;min-width:0;}
-}
-.lot-inline-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0.55rem;align-items:end;margin:0.6rem 0 0.85rem;padding:0.9rem;border:1px solid #dbe5f0;border-radius:12px;background:linear-gradient(180deg,#ffffff 0%,#f8fbff 100%);box-shadow:0 6px 18px rgba(15,23,42,0.06);}
-.lot-field label{display:block;font-size:0.74rem;font-weight:700;color:#475569;margin-bottom:0.22rem;}
-.lot-field{min-width:0;}
-.lot-inline-form input{width:100%;height:36px;border:1px solid #cfd8e3;border-radius:8px;padding:0 0.5rem;background:#fff;box-sizing:border-box;}
-.lot-inline-form input:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,0.14);}
-.lot-inline-form .btn{white-space:nowrap;}
-.lot-inline-form .lot-submit{grid-column:1 / -1;justify-self:end;min-width:108px;}
-.material-section-title{font-size:0.86rem;font-weight:800;color:#1e293b;margin:0 0 0.45rem;}
-.usage-filter-bar{display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.55rem;padding:0.7rem 0.8rem;border:1px solid #dbe5f0;border-radius:12px;background:linear-gradient(180deg,#ffffff 0%,#f8fbff 100%);}
-.usage-filter-left,.usage-filter-right{display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;}
-.usage-filter-chip{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 0.8rem;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;font-size:0.8rem;font-weight:800;cursor:pointer;}
-.usage-filter-chip.active{background:#2563eb;border-color:#2563eb;color:#fff;box-shadow:0 8px 20px rgba(37,99,235,.18);}
-.usage-filter-nav{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;font-size:0.95rem;font-weight:900;cursor:pointer;}
-.usage-filter-nav:disabled{opacity:.45;cursor:not-allowed;}
-.usage-filter-month{min-width:88px;text-align:center;font-size:0.84rem;font-weight:900;color:#0f172a;}
-.usage-filter-date{height:34px;padding:0 0.55rem;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#0f172a;font-size:0.82rem;}
-.usage-filter-sep{font-size:0.78rem;color:#64748b;font-weight:800;}
-.usage-filter-meta{font-size:0.8rem;font-weight:800;color:#475569;}
-.material-modal .table-container{overflow-x:auto;-webkit-overflow-scrolling:touch;}
-.material-modal .table-container table{width:100%;min-width:720px;}
-.req-tabs{display:flex;gap:0.55rem;margin-bottom:0.95rem;flex-wrap:wrap;}
-.req-tab-btn{
-    padding:0.56rem 1.02rem;
-    border:1px solid #94a3b8;
-    border-radius:999px;
-    background:#fff;
-    font-size:0.9rem;
-    font-weight:800;
-    color:#0f172a;
-    letter-spacing:0.01em;
-    cursor:pointer;
-    box-shadow:0 1px 2px rgba(15,23,42,0.06);
-    transition:all 0.15s ease;
-}
-.req-tab-btn:hover{border-color:#334155;background:#f8fafc;}
-.req-tab-btn.active{background:#0f172a;color:#fff;border-color:#0f172a;box-shadow:0 6px 14px rgba(15,23,42,0.22);}
-.req-tab-count,.issue-status-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 0.45rem;margin-left:0.38rem;border-radius:999px;background:#e2e8f0;color:#0f172a;font-size:0.74rem;font-weight:900;line-height:1;}
-.req-tab-btn.active .req-tab-count,.issue-status-btn.active .issue-status-count{background:rgba(255,255,255,0.18);color:#fff;}
-.req-tab-btn.req-tab-issue.active{background:linear-gradient(135deg,#0f766e,#14b8a6);border-color:#0f766e;box-shadow:0 10px 22px rgba(20,184,166,.24);}
-.req-tab-btn.req-tab-export.active{background:linear-gradient(135deg,#c2410c,#f97316);border-color:#c2410c;box-shadow:0 10px 22px rgba(249,115,22,.24);}
-.req-pane{display:none;}
-.req-pane.active{display:block;}
-.req-pane-shell{
-    padding:1rem;
-    border-radius:20px;
-    border:1px solid transparent;
-    margin-bottom:.9rem;
-}
-.req-pane-issue{
-    background:linear-gradient(180deg,rgba(20,184,166,.09),rgba(236,253,245,.68));
-    border-color:#99f6e4;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.75);
-}
-.req-pane-export{
-    background:linear-gradient(180deg,rgba(251,146,60,.10),rgba(255,247,237,.76));
-    border-color:#fdba74;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.75);
-}
-.req-pane-issue .request-builder-card,
-.req-pane-issue .issue-status-board{
-    background:linear-gradient(180deg,#ffffff,#f0fdfa);
-    border-color:#b7efe4;
-}
-.req-pane-export .request-builder-card,
-.req-pane-export .issue-status-board{
-    background:linear-gradient(180deg,#ffffff,#fff7ed);
-    border-color:#fed7aa;
-}
-.req-pane-issue .request-builder-title,
-.req-pane-issue .issue-status-title{color:#0f766e;}
-.req-pane-export .request-builder-title,
-.req-pane-export .issue-status-title{color:#c2410c;}
-.req-pane-issue .request-builder-caption,
-.req-pane-issue .issue-status-caption{color:#0f766e;}
-.req-pane-export .request-builder-caption,
-.req-pane-export .issue-status-caption{color:#9a3412;}
-.issue-builder{display:grid;grid-template-columns:1fr 1.1fr;gap:1rem;margin-bottom:0.9rem;}
-@media (max-width: 980px){.issue-builder{grid-template-columns:1fr;}}
-.req-header-btn{
-    width:100%;
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:1rem;
-    border:1px solid #60a5fa;
-    background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 55%,#f8fbff 100%);
-    border-radius:16px;
-    padding:0.95rem 1.05rem;
-    font-size:0.95rem;
-    font-weight:900;
-    color:#0f172a;
-    letter-spacing:0.01em;
-    cursor:pointer;
-    box-shadow:0 12px 28px rgba(37,99,235,.14), inset 0 1px 0 rgba(255,255,255,.8);
-    transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease, background .18s ease;
-}
-.req-header-btn:hover{transform:translateY(-1px);border-color:#2563eb;box-shadow:0 16px 34px rgba(37,99,235,.2),0 0 0 4px rgba(59,130,246,.10);}
-.req-header-btn:focus-visible{outline:none;box-shadow:0 0 0 4px rgba(59,130,246,.18),0 16px 34px rgba(37,99,235,.2);}
-.req-header-main{display:flex;align-items:center;gap:.85rem;min-width:0;flex:1;}
-.req-header-icon{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    width:42px;
-    height:42px;
-    border-radius:14px;
-    background:rgba(37,99,235,.12);
-    color:#1d4ed8;
-    font-size:1.05rem;
-    flex:0 0 auto;
-}
-.req-header-copy{display:flex;flex-direction:column;align-items:flex-start;gap:.18rem;min-width:0;}
-.req-header-title{font-size:1rem;font-weight:900;color:#0f172a;line-height:1.15;}
-.req-header-sub{font-size:.78rem;font-weight:700;color:#475569;line-height:1.35;text-align:left;}
-.req-header-right{display:flex;align-items:center;gap:.7rem;flex:0 0 auto;}
-.req-header-badge{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    min-width:74px;
-    height:32px;
-    padding:0 .85rem;
-    border-radius:999px;
-    background:#fff;
-    border:1px solid rgba(37,99,235,.16);
-    color:#1d4ed8;
-    font-size:.78rem;
-    font-weight:900;
-    box-shadow:0 4px 10px rgba(37,99,235,.10);
-}
-.req-header-arrow{transition:transform 0.2s ease;}
-#requestCard.req-open .req-header-arrow{transform:rotate(180deg);}
-#requestCard.req-open .req-header-btn{border-color:#2563eb;background:linear-gradient(135deg,#2563eb 0%,#3b82f6 58%,#93c5fd 100%);color:#fff;box-shadow:0 18px 36px rgba(37,99,235,.26);}
-#requestCard.req-open .req-header-icon{background:rgba(255,255,255,.18);color:#fff;}
-#requestCard.req-open .req-header-title,
-#requestCard.req-open .req-header-sub{color:#fff;}
-#requestCard.req-open .req-header-badge{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.22);color:#fff;box-shadow:none;}
-.req-body{display:none;margin-top:0.85rem;}
-#requestCard.req-open .req-body{display:block;}
-@media (max-width: 720px){
-    .req-header-btn{
-        flex-direction:column;
-        align-items:stretch;
-        gap:.8rem;
-        padding:.9rem;
-    }
-    .req-header-main{
-        width:100%;
-        align-items:flex-start;
-    }
-    .req-header-copy{
-        flex:1;
-    }
-    .req-header-title{
-        font-size:.96rem;
-    }
-    .req-header-sub{
-        font-size:.76rem;
-        white-space:normal;
-        word-break:keep-all;
-        overflow-wrap:anywhere;
-    }
-    .req-header-right{
-        width:100%;
-        justify-content:space-between;
-    }
-    .req-header-badge{
-        min-width:68px;
-    }
-}
-.req-pane h3{font-size:1rem;font-weight:900;color:#0f172a;}
-#requestCard .form-group label{font-size:0.85rem;font-weight:800;color:#1e293b;}
-#requestCard input,#requestCard select,#requestCard textarea{font-size:0.9rem;}
-#requestCard table{font-size:0.9rem;}
-#requestCard thead th{background:#eef2f7;font-weight:900;color:#0f172a;border-bottom:1px solid #cbd5e1;}
-#requestCard tbody td{border-bottom:1px solid #e2e8f0;vertical-align:middle;}
-#requestCard .btn{font-size:0.85rem;font-weight:800;}
-.request-builder-card{background:linear-gradient(180deg,#ffffff,#f8fbff);border:1px solid #dbe5f0;border-radius:18px;padding:1rem;box-shadow:0 12px 28px rgba(15,23,42,.06);}
-.request-builder-head{display:flex;align-items:flex-start;justify-content:space-between;gap:0.8rem;margin-bottom:0.85rem;}
-.request-builder-title{margin:0;font-size:1rem;font-weight:900;color:#0f172a;}
-.request-builder-caption{margin:0.2rem 0 0;font-size:0.82rem;color:#64748b;line-height:1.45;}
-.request-draft-container{overflow:visible;max-height:none;}
-.request-list-table{width:100%;border-collapse:separate;border-spacing:0 10px;}
-.request-list-table thead th{font-size:0.74rem;text-transform:uppercase;letter-spacing:.04em;background:transparent!important;border:none!important;color:#475569;padding:0 0.65rem 0.35rem;}
-.request-list-table tbody tr{background:#fff;box-shadow:0 10px 24px rgba(15,23,42,.05);}
-.request-list-table tbody td{padding:0.78rem 0.65rem;border-top:1px solid #e6edf5;border-bottom:1px solid #e6edf5;background:#fff;}
-.request-list-table tbody td:first-child{border-left:1px solid #e6edf5;border-top-left-radius:14px;border-bottom-left-radius:14px;}
-.request-list-table tbody td:last-child{border-right:1px solid #e6edf5;border-top-right-radius:14px;border-bottom-right-radius:14px;}
-#issueBulkForm .request-list-table th:nth-child(3),
-#issueBulkForm .request-list-table td:nth-child(3){display:none;}
-.request-empty{padding:2rem 1rem!important;text-align:center;color:#94a3b8!important;background:linear-gradient(180deg,#ffffff,#f8fafc)!important;}
-.request-select{border-radius:14px;border:1px solid #d7deea;background:#fbfdff;padding:0.45rem;}
-.request-inline-actions{display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem;}
-.request-submit-bar{display:flex;justify-content:flex-end;gap:0.5rem;align-items:center;margin-top:0.85rem;}
-.issue-qty-entry{display:flex;align-items:center;gap:0.45rem;flex-wrap:nowrap;}
-.request-qty-box{display:flex;align-items:center;gap:0.45rem;padding:0.4rem 0.45rem;border:1px solid #dbe5f0;border-radius:14px;background:linear-gradient(180deg,#ffffff,#f8fbff);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);}
-.request-qty-input{width:96px!important;height:38px;border:1px solid #cbd5e1;border-radius:10px;padding:0 0.7rem;background:#fff;color:#0f172a;font-size:0.95rem;font-weight:800;text-align:right;box-shadow:0 2px 8px rgba(15,23,42,.05);}
-.request-qty-input:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 4px rgba(37,99,235,.12);}
-.request-qty-unit{display:inline-flex;align-items:center;justify-content:center;min-width:46px;height:34px;padding:0 0.7rem;border-radius:999px;background:#f8fafc;border:1px solid #dbe5f0;color:#475569;font-size:0.78rem;font-weight:900;letter-spacing:.02em;}
-.request-note-input{width:100%;height:38px;border:1px solid #cbd5e1;border-radius:12px;padding:0 0.8rem;background:linear-gradient(180deg,#ffffff,#f8fbff);color:#0f172a;font-size:0.9rem;box-shadow:0 2px 8px rgba(15,23,42,.05);}
-.request-note-input:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 4px rgba(37,99,235,.12);}
-.request-note-chip{display:inline-flex;align-items:center;max-width:220px;padding:0.45rem 0.7rem;border-radius:12px;background:#f8fafc;border:1px solid #dbe5f0;color:#334155;font-size:0.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.export-draft-cell{padding:0.9rem 1rem!important;}
-.export-draft-card{display:flex;flex-direction:column;gap:0.75rem;}
-.export-draft-top{display:flex;align-items:flex-start;justify-content:space-between;gap:0.8rem;}
-.export-draft-code{display:inline-flex;align-items:center;padding:0.28rem 0.55rem;border-radius:999px;background:#e8f0ff;color:#1d4ed8;font-weight:900;font-size:0.78rem;letter-spacing:.02em;}
-.export-draft-name{margin-top:0.35rem;font-size:0.95rem;font-weight:900;color:#0f172a;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere;}
-.export-draft-delete{flex:0 0 auto;}
-.export-draft-grid{display:grid;grid-template-columns:minmax(320px,2.4fr) minmax(160px,0.9fr) minmax(180px,1fr);gap:0.65rem 0.8rem;align-items:end;}
-.export-draft-grid-bottom{display:grid;grid-template-columns:minmax(240px,1.15fr) minmax(340px,1.85fr);gap:0.65rem 0.8rem;align-items:end;}
-.export-draft-field{display:flex;flex-direction:column;gap:0.32rem;min-width:0;}
-.export-draft-label{font-size:0.72rem;font-weight:800;color:#64748b;padding-left:0.1rem;}
-.export-draft-field .request-select,
-.export-draft-field .request-note-input{width:100%;min-width:0;height:40px;box-sizing:border-box;}
-.export-draft-field .request-qty-box{width:100%;justify-content:space-between;box-sizing:border-box;}
-.export-draft-field .request-qty-input{width:100%!important;min-width:0;}
-.export-draft-field .request-qty-unit{flex:0 0 auto;}
-.export-draft-field-wide{grid-column:auto;}
-@media (max-width: 980px){
-  .export-draft-grid,.export-draft-grid-bottom{grid-template-columns:1fr 1fr;}
-}
-@media (max-width: 640px){
-  .export-draft-top{flex-direction:column;}
-  .export-draft-delete{width:100%;}
-  .export-draft-delete .btn{width:100%;}
-  .export-draft-grid,.export-draft-grid-bottom{grid-template-columns:1fr;}
-}
-.issue-unit-toggle{border:1px solid #0ea5e9;background:#eff6ff;color:#0369a1;border-radius:999px;padding:0.28rem 0.7rem;font-size:0.78rem;font-weight:900;cursor:pointer;line-height:1;}
-.issue-unit-toggle.base{border-color:#94a3b8;background:#f8fafc;color:#334155;}
-.issue-converted-hint{font-size:0.78rem;font-weight:800;color:#0f172a;}
-html[data-theme="dark"] .issue-converted-hint{color:#bfdbfe !important;}
-.issue-status-tabs{display:flex;gap:0.55rem;flex-wrap:wrap;margin:0.9rem 0 1rem;}
-.issue-status-btn{padding:0.55rem 1rem;border:1px solid #d7deea;border-radius:999px;background:linear-gradient(180deg,#ffffff,#f8fafc);font-size:0.82rem;font-weight:800;color:#0f172a;cursor:pointer;box-shadow:0 6px 18px rgba(15,23,42,.05);}
-.issue-status-btn.active{background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;border-color:#0f172a;box-shadow:0 10px 24px rgba(30,58,138,.18);}
-.issue-status-pane{display:none;}
-.issue-status-pane.active{display:block;}
-.issue-status-board{background:linear-gradient(180deg,#ffffff,#f8fbff);border:1px solid #dbe5f0;border-radius:18px;padding:0.85rem 0.95rem 1rem;box-shadow:0 12px 30px rgba(15,23,42,.06);}
-.issue-date-tabs{display:flex;gap:0.45rem;flex-wrap:wrap;margin:0.75rem 0 0.9rem;}
-.issue-date-btn{padding:0.42rem 0.8rem;border:1px solid #dbe5f0;border-radius:999px;background:#fff;font-size:0.77rem;font-weight:800;color:#334155;cursor:pointer;}
-.issue-date-btn.active{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;}
-.issue-date-btn.is-collapsed{display:none;}
-.issue-date-picker{position:relative;display:inline-flex;align-items:center;}
-.issue-date-picker-btn{display:inline-flex;align-items:center;justify-content:center;padding:0.42rem 0.8rem;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;font-size:0.77rem;font-weight:800;color:#334155;cursor:pointer;}
-.issue-date-calendar{position:absolute;top:calc(100% + 0.45rem);right:0;width:280px;padding:0.8rem;border:1px solid #dbe5f0;border-radius:18px;background:#fff;box-shadow:0 18px 40px rgba(15,23,42,.14);display:none;z-index:30;}
-.issue-date-calendar.open{display:block;}
-.issue-date-calendar-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.65rem;}
-.issue-date-calendar-title{font-size:.82rem;font-weight:900;color:#0f172a;}
-.issue-date-calendar-nav{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid #dbe5f0;border-radius:999px;background:#f8fafc;color:#334155;font-weight:900;cursor:pointer;}
-.issue-date-calendar-weekdays,.issue-date-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.3rem;}
-.issue-date-calendar-weekdays{margin-bottom:.35rem;}
-.issue-date-calendar-weekday{font-size:.7rem;font-weight:800;color:#94a3b8;text-align:center;padding:.2rem 0;}
-.issue-date-calendar-day{display:inline-flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1/1;border:none;border-radius:12px;background:#f8fafc;color:#cbd5e1;font-size:.76rem;font-weight:800;cursor:not-allowed;}
-.issue-date-calendar-day.other{background:transparent;color:#e2e8f0;}
-.issue-date-calendar-day.available{background:#e0f2fe;color:#0369a1;cursor:pointer;box-shadow:inset 0 0 0 1px #bae6fd;}
-.issue-date-calendar-day.available:hover{background:#bae6fd;}
-.issue-date-calendar-day.active{background:#2563eb;color:#fff;box-shadow:none;}
-.issue-date-pane{display:none;}
-.issue-date-pane.active{display:block;}
-.issue-status-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;margin-bottom:0.8rem;}
-.issue-status-actions{display:flex;align-items:center;justify-content:flex-end;gap:.55rem;flex-wrap:wrap;}
-.issue-status-actions form{margin:0;}
-.bulk-mode-actions{display:none;align-items:center;gap:.5rem;flex-wrap:wrap;}
-.bulk-mode-actions.active{display:flex;}
-.bulk-mode-toggle.active{background:linear-gradient(135deg,#1d4ed8,#1e3a8a);border-color:#1d4ed8;color:#fff;}
-.issue-status-title{font-size:1rem;font-weight:900;color:#0f172a;}
-.issue-status-caption{font-size:0.82rem;color:#64748b;margin-top:0.15rem;}
-.issue-status-table{width:100%;border-collapse:separate;border-spacing:0 10px;}
-.issue-status-table thead th{font-size:0.75rem;font-weight:900;color:#475569;text-transform:uppercase;letter-spacing:.04em;padding:0 0.65rem 0.45rem;border:none;background:transparent;}
-.issue-status-table tbody tr{background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.05);}
-.issue-status-table tbody td{padding:0.9rem 0.65rem;border-top:1px solid #e6edf5;border-bottom:1px solid #e6edf5;vertical-align:middle;background:#fff;}
-.issue-status-table tbody td:first-child{border-left:1px solid #e6edf5;border-top-left-radius:14px;border-bottom-left-radius:14px;}
-.issue-status-table tbody td:last-child{border-right:1px solid #e6edf5;border-top-right-radius:14px;border-bottom-right-radius:14px;}
-.issue-status-table tbody tr.issue-request-focus td{background:#eff6ff;border-top-color:#93c5fd;border-bottom-color:#93c5fd;box-shadow:0 0 0 1px rgba(59,130,246,.18) inset;}
-.issue-status-table tbody tr.issue-request-focus td:first-child{border-left-color:#93c5fd;}
-.issue-status-table tbody tr.issue-request-focus td:last-child{border-right-color:#93c5fd;}
-.issue-meta-cell{min-width:116px;}
-.issue-date{font-weight:800;color:#0f172a;}
-.issue-subtext{font-size:0.76rem;color:#64748b;margin-top:0.18rem;}
-.issue-code-badge{display:inline-flex;align-items:center;padding:0.28rem 0.55rem;border-radius:999px;background:#e8f0ff;color:#1d4ed8;font-weight:900;font-size:0.78rem;letter-spacing:.02em;}
-.issue-name-cell{min-width:260px;}
-.issue-qty-main{font-weight:900;color:#0f172a;}
-.issue-qty-sub{display:block;margin-top:0.12rem;font-size:0.76rem;color:#64748b;}
-.issue-note-box{display:block;max-width:360px;padding:0.6rem 0.75rem;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;color:#334155;line-height:1.45;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;}
-.issue-state-badge{display:inline-flex;align-items:center;justify-content:center;min-width:72px;padding:0.38rem 0.7rem;border-radius:999px;font-size:0.76rem;font-weight:900;}
-.issue-state-badge.pending{background:#fff7ed;color:#c2410c;}
-.issue-state-badge.completed{background:#ecfdf5;color:#047857;}
-.issue-state-badge.rejected{background:#fef2f2;color:#b91c1c;}
-.issue-manage-stack{display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;}
-.issue-manage-stack form{display:inline-flex;gap:0.35rem;align-items:center;flex-wrap:wrap;margin:0;}
-.issue-manage-stack input[type="number"]{width:92px;}
-.issue-manage-stack input[type="text"]{width:130px;}
-.receive-log-link{display:inline-flex;align-items:center;color:#2563eb;font-weight:800;text-decoration:none;}
-.receive-log-link:hover{text-decoration:underline;}
-html[data-theme="dark"] .receive-log-link{color:#93c5fd;}
-.export-complete-row{display:flex;align-items:center;gap:.55rem;flex-wrap:nowrap;min-width:0;}
-.export-complete-form{display:flex;align-items:center;gap:.55rem;flex:0 0 auto;min-width:0;flex-wrap:nowrap;margin:0;}
-.export-complete-qty{width:92px!important;height:38px;border:1px solid #cbd5e1;border-radius:12px;padding:0 .72rem;background:linear-gradient(180deg,#ffffff,#f8fbff);color:#0f172a;font-size:.92rem;font-weight:900;text-align:right;box-shadow:0 3px 10px rgba(15,23,42,.05);}
-.export-complete-note{flex:1;min-width:150px;height:38px;border:1px solid #cbd5e1;border-radius:12px;padding:0 .82rem;background:linear-gradient(180deg,#ffffff,#f8fbff);color:#0f172a;font-size:.88rem;box-shadow:0 3px 10px rgba(15,23,42,.05);}
-.export-complete-qty:focus,.export-complete-note:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 4px rgba(37,99,235,.12);}
-.export-complete-actions{display:flex;align-items:center;gap:.45rem;flex:0 0 auto;}
-.export-complete-delete{margin:0;flex:0 0 auto;}
-.export-complete-form .btn,.export-complete-delete .btn{height:38px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;}
-.export-pending-card-cell{padding:1rem!important;}
-.export-pending-card{display:flex;flex-direction:column;gap:.85rem;}
-.export-pending-card.is-select-mode{padding-left:3rem;position:relative;}
-.export-select-check{display:none;position:absolute;top:1rem;left:1rem;width:18px;height:18px;accent-color:#2563eb;cursor:pointer;}
-.export-pending-card.is-select-mode .export-select-check{display:block;}
-.export-pending-top{display:grid;grid-template-columns:minmax(110px,.85fr) minmax(110px,.85fr) minmax(250px,1.9fr) minmax(150px,1.05fr) minmax(110px,.9fr) minmax(92px,.72fr);gap:.85rem;align-items:center;}
-.export-pending-bottom{display:grid;grid-template-columns:minmax(220px,1.05fr) minmax(260px,1.35fr) auto;gap:.85rem;align-items:end;}
-.export-pending-stack{display:flex;flex-direction:column;gap:.24rem;min-width:0;}
-.export-pending-stack.process{justify-content:flex-end;align-items:flex-end;justify-self:end;min-width:fit-content;}
-.export-pending-kicker{font-size:.7rem;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;}
-.export-pending-value{font-size:.92rem;font-weight:800;color:#0f172a;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere;}
-.export-pending-code-line{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;}
-.export-pending-table .issue-note-box{max-width:none;width:100%;min-height:42px;box-sizing:border-box;}
-.export-pending-table .issue-state-badge{justify-content:center;}
-.export-pending-table .export-complete-row{align-items:center;justify-content:flex-end;gap:.6rem;}
-.export-pending-table .export-complete-form{justify-content:flex-end;flex:0 0 auto;}
-.export-pending-table .export-complete-note{min-width:0;flex:1 1 150px;}
-.receipt-modal-bg{display:none;position:fixed;inset:0;background:rgba(15,23,42,.56);z-index:900;align-items:center;justify-content:center;padding:1rem;}
-.receipt-modal-bg.open{display:flex;}
-.receipt-modal{width:min(720px,96vw);max-height:min(92vh,920px);display:flex;flex-direction:column;background:linear-gradient(180deg,#ffffff,#f8fbff);border:1px solid #dbe5f0;border-radius:24px;box-shadow:0 28px 70px rgba(15,23,42,.24);overflow:hidden;}
-.receipt-modal form{display:flex;flex-direction:column;flex:1;min-height:0;}
-.receipt-modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;padding:1.1rem 1.2rem;border-bottom:1px solid #e6edf5;background:linear-gradient(135deg,#eff6ff,#f8fafc);}
-.receipt-modal-title{margin:0;font-size:1.08rem;font-weight:900;color:#0f172a;}
-.receipt-modal-caption{margin:.25rem 0 0;font-size:.83rem;color:#64748b;line-height:1.45;}
-.receipt-modal-close{border:none;background:#e2e8f0;color:#334155;width:34px;height:34px;border-radius:999px;font-size:1rem;font-weight:900;cursor:pointer;}
-.receipt-modal-body{padding:1.1rem 1.2rem 1.2rem;flex:1;min-height:0;overflow-y:auto;}
-.receipt-modal-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem;margin-bottom:1rem;}
-.receipt-summary-item{padding:.78rem .85rem;border:1px solid #dbe5f0;border-radius:16px;background:#fff;}
-.receipt-summary-label{font-size:.72rem;font-weight:800;color:#64748b;margin-bottom:.24rem;}
-.receipt-summary-value{font-size:.95rem;font-weight:900;color:#0f172a;word-break:break-word;}
-.receipt-modal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;}
-.receipt-field{display:flex;flex-direction:column;gap:.38rem;}
-.receipt-field-head{display:flex;align-items:center;justify-content:space-between;gap:.45rem;}
-.receipt-field-head.receiving{padding-top:.78rem;}
-.receipt-field label{font-size:.8rem;font-weight:800;color:#1e293b;}
-.receipt-field input{width:100%;height:42px;padding:0 .75rem;border:1px solid #cfd8e3;border-radius:12px;background:#fff;box-sizing:border-box;}
-.receipt-field input:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.14);}
-.receipt-none-btn{display:inline-flex;align-items:center;justify-content:center;padding:.34rem .68rem;border:1px solid #cbd5e1;border-radius:999px;background:#fff;font-size:.74rem;font-weight:800;color:#475569;cursor:pointer;}
-.receipt-none-btn.active{background:#0f172a;border-color:#0f172a;color:#fff;}
-.receipt-actual-qty{width:100%;height:40px;border:1px solid #cfd8e3;border-radius:12px;padding:0 .7rem;background:#f8fafc;font-weight:900;}
-.receipt-help{grid-column:1 / -1;padding:.8rem .9rem;border:1px dashed #cbd5e1;border-radius:14px;background:#fff;color:#64748b;font-size:.79rem;line-height:1.5;}
-html[data-theme="dark"] .cat-btn,
-html[data-theme="dark"] .material-detail-tab,
-html[data-theme="dark"] .req-tab-btn,
-html[data-theme="dark"] .issue-status-btn,
-html[data-theme="dark"] .issue-date-btn,
-html[data-theme="dark"] .issue-date-picker-btn,
-html[data-theme="dark"] .receipt-none-btn{background:#152033;border-color:#2b3648;color:#dbe7f5;}
-html[data-theme="dark"] .material-action-group{background:#101b2d;border-color:#2b3d57;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 5px 13px rgba(0,0,0,.2);}
-html[data-theme="dark"] .material-action-detail{background:linear-gradient(135deg,#0f766e,#0f9a91)!important;border-color:#2dd4bf!important;}
-html[data-theme="dark"] .material-action-edit{background:linear-gradient(135deg,#1d4ed8,#2563eb)!important;border-color:#60a5fa!important;}
-html[data-theme="dark"] .material-action-delete{background:linear-gradient(135deg,#b91c1c,#dc2626)!important;border-color:#fb7185!important;}
-/* 목록의 조작 버튼은 원초 관리와 같은 단일 블루그레이 톤을 사용한다. */
-.material-action-btn,.material-action-detail,.material-action-edit,.material-action-delete{border-color:#b8cfe7!important;background:#eef5fc!important;color:#245b92!important;box-shadow:none!important;}
-.material-action-btn:hover{border-color:#3478b9!important;background:#2f6fae!important;color:#fff!important;box-shadow:0 4px 10px rgba(30,92,148,.18)!important;filter:none;}
-html[data-theme="dark"] .material-action-btn,html[data-theme="dark"] .material-action-detail,html[data-theme="dark"] .material-action-edit,html[data-theme="dark"] .material-action-delete{border-color:#365b7e!important;background:#172b43!important;color:#bdd9f5!important;}
-html[data-theme="dark"] .material-action-btn:hover{border-color:#6798c6!important;background:#28557f!important;color:#fff!important;box-shadow:0 4px 10px rgba(0,0,0,.22)!important;}
-html[data-theme="dark"] .cat-btn.active,
-html[data-theme="dark"] .material-detail-tab.active,
-html[data-theme="dark"] .req-tab-btn.active,
-html[data-theme="dark"] .issue-status-btn.active{background:linear-gradient(135deg,#1d4ed8,#2563eb);border-color:#2563eb;color:#fff;box-shadow:0 10px 22px rgba(37,99,235,.22);}
-html[data-theme="dark"] .req-tab-btn.req-tab-issue.active{background:linear-gradient(135deg,#0f766e,#14b8a6);border-color:#2dd4bf;}
-html[data-theme="dark"] .req-tab-btn.req-tab-export.active{background:linear-gradient(135deg,#c2410c,#f97316);border-color:#fb923c;}
-html[data-theme="dark"] .modal-box,
-html[data-theme="dark"] .material-modal,
-html[data-theme="dark"] .issue-status-board,
-html[data-theme="dark"] .request-builder-card,
-html[data-theme="dark"] .receipt-modal{background:linear-gradient(180deg,#121a2a 0%,#0f1726 100%);border:1px solid #263244;box-shadow:0 24px 54px rgba(2,6,23,.42);}
-html[data-theme="dark"] .req-pane-issue{background:linear-gradient(180deg,rgba(15,118,110,.18),rgba(15,23,42,.92));border-color:rgba(45,212,191,.28);}
-html[data-theme="dark"] .req-pane-export{background:linear-gradient(180deg,rgba(194,65,12,.2),rgba(15,23,42,.92));border-color:rgba(251,146,60,.32);}
-html[data-theme="dark"] .req-pane-issue .request-builder-card,
-html[data-theme="dark"] .req-pane-issue .issue-status-board{background:linear-gradient(180deg,#121a2a,#10211f);border-color:#1d4f4a;}
-html[data-theme="dark"] .req-pane-export .request-builder-card,
-html[data-theme="dark"] .req-pane-export .issue-status-board{background:linear-gradient(180deg,#121a2a,#2a1a10);border-color:#5b3418;}
-html[data-theme="dark"] .req-pane-issue .request-builder-title,
-html[data-theme="dark"] .req-pane-issue .issue-status-title{color:#99f6e4 !important;}
-html[data-theme="dark"] .req-pane-export .request-builder-title,
-html[data-theme="dark"] .req-pane-export .issue-status-title{color:#fdba74 !important;}
-html[data-theme="dark"] .req-pane-issue .request-builder-caption,
-html[data-theme="dark"] .req-pane-issue .issue-status-caption{color:#7dd3c7 !important;}
-html[data-theme="dark"] .req-pane-export .request-builder-caption,
-html[data-theme="dark"] .req-pane-export .issue-status-caption{color:#fdba74 !important;}
-html[data-theme="dark"] .material-edit-modal h3,
-html[data-theme="dark"] .material-edit-modal .form-group label{color:#eff6ff;}
-html[data-theme="dark"] .material-edit-modal input,
-html[data-theme="dark"] .material-edit-modal select{
-    background:#0f172a !important;
-    color:#e5eefc !important;
-    border-color:#314155 !important;
-}
-html[data-theme="dark"] .material-edit-modal input::placeholder{color:#8ea3bd;}
-html[data-theme="dark"] .material-edit-modal input[readonly]{
-    background:#162133 !important;
-    color:#c7d3e3 !important;
-    border-color:#314155 !important;
-}
-html[data-theme="dark"] .material-edit-modal input:focus,
-html[data-theme="dark"] .material-edit-modal select:focus{
-    border-color:#60a5fa !important;
-    box-shadow:0 0 0 3px rgba(59,130,246,.22);
-}
-html[data-theme="dark"] .material-add-card{
-    background:
-        radial-gradient(circle at top right, rgba(96,165,250,.16), transparent 34%),
-        linear-gradient(180deg,#152033 0%,#101827 100%);
-    border-color:#4f6fd8;
-    box-shadow:0 22px 40px rgba(2,6,23,.28);
-}
-html[data-theme="dark"] .material-add-card h2,
-html[data-theme="dark"] .material-add-card label{color:#eff6ff;}
-html[data-theme="dark"] .material-add-card input,
-html[data-theme="dark"] .material-add-card select{
-    background:#152033;
-    border-color:#334155;
-    color:#eff6ff;
-}
-html[data-theme="dark"] .material-add-card input::placeholder{color:#8ea3bd;}
-html[data-theme="dark"] .material-add-card .material-add-code-input{
-    background:#13203a;
-    border-color:#5b7cff;
-}
-html[data-theme="dark"] .material-add-card .material-add-readonly{
-    background:#0f1726;
-    border-color:#314155;
-    color:#c7d3e3;
-}
-html[data-theme="dark"] .material-modal,
-html[data-theme="dark"] .material-header-item,
-html[data-theme="dark"] .request-list-table tbody tr,
-html[data-theme="dark"] .issue-status-table tbody tr,
-html[data-theme="dark"] .receipt-summary-item{background:#121a2a;border-color:#263244;}
-html[data-theme="dark"] .material-header-item .value,
-html[data-theme="dark"] .material-section-title,
-html[data-theme="dark"] .material-log-total,
-html[data-theme="dark"] .req-pane h3,
-html[data-theme="dark"] .request-builder-title,
-html[data-theme="dark"] .issue-status-title,
-html[data-theme="dark"] .issue-date,
-html[data-theme="dark"] .issue-qty-main,
-html[data-theme="dark"] .export-draft-name,
-html[data-theme="dark"] .export-pending-value,
-html[data-theme="dark"] .receipt-modal-title,
-html[data-theme="dark"] .receipt-summary-value{color:#eff6ff;}
-html[data-theme="dark"] .btn-reset,
-html[data-theme="dark"] .material-header-item .label,
-html[data-theme="dark"] .request-builder-caption,
-html[data-theme="dark"] .issue-status-caption,
-html[data-theme="dark"] .issue-subtext,
-html[data-theme="dark"] .export-draft-label,
-html[data-theme="dark"] .export-pending-kicker,
-html[data-theme="dark"] .receipt-modal-caption,
-html[data-theme="dark"] .receipt-summary-label,
-html[data-theme="dark"] .receipt-help{color:#8ea3bd;}
-html[data-theme="dark"] .material-detail-tab:hover,
-html[data-theme="dark"] .cat-btn:hover,
-html[data-theme="dark"] .req-tab-btn:hover,
-html[data-theme="dark"] .issue-date-btn:hover,
-html[data-theme="dark"] .issue-date-picker-btn:hover{border-color:#60a5fa;}
-html[data-theme="dark"] .lot-code,
-html[data-theme="dark"] .request-select,
-html[data-theme="dark"] .request-qty-box,
-html[data-theme="dark"] .request-qty-unit,
-html[data-theme="dark"] .request-note-chip,
-html[data-theme="dark"] .issue-note-box,
-html[data-theme="dark"] .issue-date-calendar,
-html[data-theme="dark"] .receipt-modal-head,
-html[data-theme="dark"] .receipt-help{background:#162133;border-color:#263244;color:#c7d3e3;}
-html[data-theme="dark"] .lot-inline-form,
-html[data-theme="dark"] .req-header-btn{background:linear-gradient(135deg,#172554 0%,#152033 55%,#0f172a 100%);border-color:#3b82f6;color:#eff6ff;box-shadow:0 12px 28px rgba(2,6,23,.32);}
-html[data-theme="dark"] .req-header-btn:hover{border-color:#60a5fa;box-shadow:0 18px 34px rgba(2,6,23,.4),0 0 0 4px rgba(96,165,250,.12);}
-html[data-theme="dark"] .req-header-icon{background:rgba(96,165,250,.18);color:#bfdbfe;}
-html[data-theme="dark"] .req-header-title{color:#eff6ff;}
-html[data-theme="dark"] .req-header-sub{color:#c7d3e3;}
-html[data-theme="dark"] .req-header-badge{background:rgba(15,23,42,.65);border-color:rgba(96,165,250,.22);color:#bfdbfe;box-shadow:none;}
-html[data-theme="dark"] #requestCard.req-open .req-header-btn{background:linear-gradient(135deg,#1d4ed8 0%,#2563eb 58%,#1e40af 100%);border-color:#60a5fa;color:#fff;}
-html[data-theme="dark"] .usage-filter-bar{background:linear-gradient(180deg,#121a2a 0%,#162133 100%);border-color:#263244;}
-html[data-theme="dark"] .usage-filter-chip,
-html[data-theme="dark"] .usage-filter-nav,
-html[data-theme="dark"] .usage-filter-date{background:#182235;border-color:#334155;color:#dbeafe;}
-html[data-theme="dark"] .usage-filter-chip.active{background:#2563eb;border-color:#2563eb;color:#fff;}
-html[data-theme="dark"] .usage-filter-month,
-html[data-theme="dark"] .usage-filter-meta{color:#e5eefc;}
-html[data-theme="dark"] .usage-filter-sep{color:#94a3b8;}
-html[data-theme="dark"] #requestCard .form-group label,
-html[data-theme="dark"] .lot-field label,
-html[data-theme="dark"] .receipt-field label{color:#c7d3e3;}
-html[data-theme="dark"] .lot-inline-form input,
-html[data-theme="dark"] .request-qty-input,
-html[data-theme="dark"] .request-note-input,
-html[data-theme="dark"] .export-complete-qty,
-html[data-theme="dark"] .export-complete-note,
-html[data-theme="dark"] .receipt-field input{background:#0f1726;border-color:#314155;color:#eff6ff;box-shadow:none;}
-html[data-theme="dark"] .material-panel table,
-html[data-theme="dark"] #requestCard thead th,
-html[data-theme="dark"] .request-list-table tbody td,
-html[data-theme="dark"] .issue-status-table tbody td{background:#121a2a;color:#dbe7f5;border-color:#263244;}
-html[data-theme="dark"] .material-panel thead th{background:#1a2436;}
-html[data-theme="dark"] .material-panel tbody tr:nth-child(even){background:#162133;}
-html[data-theme="dark"] .req-header-btn,
-html[data-theme="dark"] #requestCard thead th,
-html[data-theme="dark"] .request-list-table thead th,
-html[data-theme="dark"] .issue-status-table thead th{color:#c7d3e3;}
-html[data-theme="dark"] .request-empty{background:#162133 !important;color:#8ea3bd !important;}
-html[data-theme="dark"] .issue-empty{background:#162133 !important;color:#8ea3bd !important;border-color:#263244 !important;}
-html[data-theme="dark"] .issue-status-table tbody td.issue-empty,
-html[data-theme="dark"] .request-list-table tbody td.issue-empty{background:#162133 !important;color:#8ea3bd !important;}
-html[data-theme="dark"] #materialsListCard > div[style*="border:1px solid #dbeafe"]{
-    background:linear-gradient(180deg,#121a2a,#101827) !important;
-    border-color:#263244 !important;
-    box-shadow:0 16px 36px rgba(2,6,23,.26);
-}
-html[data-theme="dark"] #materialsListCard > div[style*="border:1px solid #dbeafe"] label{color:#c7d3e3 !important;}
-html[data-theme="dark"] #materialsListCard > div[style*="border:1px solid #dbeafe"] select,
-html[data-theme="dark"] #materialsListCard > div[style*="border:1px solid #dbeafe"] input{
-    background:#0f172a !important;
-    color:#e5eefc !important;
-    border-color:#314155 !important;
-}
-html[data-theme="dark"] #materialsListCard > div[style*="border:1px solid #dbeafe"] .search-input::placeholder{color:#7f93ad;}
-html[data-theme="dark"] .issue-code-badge,
-html[data-theme="dark"] .export-draft-code{background:rgba(37,99,235,.18);color:#bfdbfe;}
-html[data-theme="dark"] .issue-state-badge.pending{background:rgba(249,115,22,.16);color:#fdba74;}
-html[data-theme="dark"] .issue-state-badge.completed{background:rgba(34,197,94,.16);color:#86efac;}
-html[data-theme="dark"] .issue-state-badge.rejected{background:rgba(239,68,68,.16);color:#fda4af;}
-html[data-theme="dark"] .issue-date-calendar-title{color:#eff6ff;}
-html[data-theme="dark"] .issue-date-calendar-weekday{color:#8ea3bd;}
-html[data-theme="dark"] .issue-date-calendar-day{background:#121a2a;color:#5f7490;}
-html[data-theme="dark"] .issue-date-calendar-day.available{background:rgba(37,99,235,.18);color:#bfdbfe;box-shadow:inset 0 0 0 1px rgba(96,165,250,.28);}
-html[data-theme="dark"] .issue-date-calendar-day.available:hover{background:rgba(37,99,235,.26);}
-html[data-theme="dark"] .issue-date-calendar-day.other{background:transparent;color:#40516a;}
-html[data-theme="dark"] .issue-date-calendar-nav{background:#152033;border-color:#2b3648;color:#dbe7f5;}
-html[data-theme="dark"] .receipt-none-btn.active{background:linear-gradient(135deg,#1d4ed8,#2563eb);border-color:#2563eb;color:#fff;}
-html[data-theme="dark"] .issue-empty,
-html[data-theme="dark"] td.issue-empty,
-html[data-theme="dark"] .issue-status-table td.issue-empty,
-html[data-theme="dark"] .request-empty,
-html[data-theme="dark"] td.request-empty{background:#162133 !important;color:#8ea3bd !important;border-color:#263244 !important;}
-html[data-theme="dark"] .lot-trace-btn:hover{background:#162133;border-color:#60a5fa;box-shadow:0 0 0 3px rgba(37,99,235,.18);}
-html[data-theme="dark"] .trace-filter-banner{
-    border-color:#2b4b72;
-    background:linear-gradient(135deg,#152033 0%,#101827 100%);
-}
-html[data-theme="dark"] .trace-filter-badge{background:rgba(37,99,235,.2);color:#bfdbfe;}
-html[data-theme="dark"] .trace-filter-text{color:#c7d3e3;}
-html[data-theme="dark"] .trace-filter-text strong{color:#eff6ff;}
-html[data-theme="dark"] .trace-filter-reset{
-    background:#162133;
-    border-color:#334155;
-    color:#dbe7f5;
-}
-html[data-theme="dark"] .trace-filter-reset:hover{background:#1b2940;border-color:#60a5fa;color:#eff6ff;}
-html[data-theme="dark"] .previous-lot-panel{
-    border-color:#263244;
-    background:linear-gradient(180deg,#121a2a 0%,#0f1726 100%);
-}
-html[data-theme="dark"] .previous-lot-search{
-    border-color:#334155;
-    background:linear-gradient(180deg,#162133,#101827);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.03), 0 8px 18px rgba(2,6,23,.22);
-}
-html[data-theme="dark"] .previous-lot-search-icon{color:#7dd3fc;}
-html[data-theme="dark"] .previous-lot-search-input{color:#eff6ff;}
-html[data-theme="dark"] .previous-lot-search-input::placeholder{color:#7c8ea7;}
-html[data-theme="dark"] .previous-lot-toggle-btn{
-    border-color:#2f5d9a;
-    background:linear-gradient(135deg,#16314f 0%,#1d4f91 58%,#1f6ed4 100%);
-    color:#eff6ff;
-    box-shadow:0 16px 34px rgba(2,6,23,.28), 0 0 22px rgba(37,99,235,.2);
-}
-html[data-theme="dark"] .previous-lot-toggle-btn:hover{
-    border-color:#60a5fa;
-    box-shadow:0 18px 38px rgba(2,6,23,.34), 0 0 0 4px rgba(59,130,246,.16);
-}
-html[data-theme="dark"] .previous-lot-toggle-btn.active{
-    border-color:#7dd3fc;
-    background:linear-gradient(135deg,#2563eb 0%,#3b82f6 58%,#38bdf8 100%);
-}
-html[data-theme="dark"] .previous-lot-toggle-btn:disabled{
-    box-shadow:0 8px 20px rgba(2,6,23,.18);
-}
-html[data-theme="dark"] .previous-lot-toggle-icon{
-    background:rgba(255,255,255,.14);
-    color:#dbeafe;
-}
-html[data-theme="dark"] .previous-lot-toggle-sub{color:#c7d3e3;}
-html[data-theme="dark"] .previous-lot-toggle-badge{
-    background:rgba(255,255,255,.14);
-    color:#eff6ff;
-    box-shadow:none;
-}
-html[data-theme="dark"] .previous-lot-toggle-arrow{color:#dbeafe;}
-html[data-theme="dark"] .previous-lot-title{color:#eff6ff;}
-html[data-theme="dark"] .previous-lot-caption,
-html[data-theme="dark"] .previous-lot-empty{color:#8ea3bd;}
-html[data-theme="dark"] .previous-lot-chip{
-    background:#162133;
-    border-color:#334155;
-    color:#eff6ff;
-    box-shadow:0 8px 18px rgba(2,6,23,.22);
-}
-html[data-theme="dark"] .previous-lot-chip:hover{
-    background:#1b2940;
-    border-color:#60a5fa;
-    box-shadow:0 0 0 3px rgba(37,99,235,.18);
-}
-html[data-theme="dark"] .previous-lot-code{color:#bfdbfe;}
-html[data-theme="dark"] .previous-lot-meta{color:#94a3b8;}
-.receipt-split-toggle{display:inline-flex;align-items:center;justify-content:center;padding:.48rem .82rem;border:1px solid #bfdbfe;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:.78rem;font-weight:900;cursor:pointer;}
-.receipt-split-wrap{grid-column:1 / -1;display:none;flex-direction:column;gap:.7rem;padding:.95rem;border:1px solid #dbe5f0;border-radius:18px;background:linear-gradient(180deg,#ffffff,#f8fbff);}
-.receipt-split-wrap.open{display:flex;}
-.receipt-split-head{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap;}
-.receipt-split-title{font-size:.84rem;font-weight:900;color:#0f172a;}
-.receipt-split-caption{font-size:.76rem;color:#64748b;}
-.receipt-split-add{display:inline-flex;align-items:center;justify-content:center;padding:.45rem .8rem;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;font-size:.76rem;font-weight:900;cursor:pointer;}
-.receipt-split-rows{display:flex;flex-direction:column;gap:.65rem;}
-.receipt-split-row{display:grid;grid-template-columns:120px 96px repeat(3,minmax(0,1fr));gap:.6rem;align-items:end;padding:.78rem;border:1px solid #dbe5f0;border-radius:16px;background:#fff;}
-.receipt-split-cell{display:flex;flex-direction:column;gap:.3rem;}
-.receipt-split-cell label{font-size:.76rem;font-weight:800;color:#334155;}
-.receipt-split-cell input{width:100%;height:40px;padding:0 .72rem;border:1px solid #cfd8e3;border-radius:12px;background:#fff;box-sizing:border-box;}
-.receipt-split-cell input:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.14);}
-.receipt-split-field-head{display:flex;align-items:center;justify-content:space-between;gap:.45rem;}
-.receipt-split-none{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 .62rem;border:1px solid #dbe3f0;border-radius:999px;background:#fff;color:#64748b;font-size:.72rem;font-weight:900;cursor:pointer;}
-.receipt-split-none.active{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;}
-.receipt-split-qty.is-auto input{background:#f8fafc;color:#475569;font-weight:900;}
-.receipt-split-row-head{display:flex;align-items:center;justify-content:space-between;gap:.45rem;}
-.receipt-split-row-badge{display:inline-flex;align-items:center;justify-content:center;min-width:56px;height:34px;padding:0 .7rem;border-radius:999px;background:#e2e8f0;color:#0f172a;font-size:.76rem;font-weight:900;}
-.receipt-split-remove{border:none;background:#fee2e2;color:#b91c1c;width:30px;height:30px;border-radius:999px;font-size:.9rem;font-weight:900;cursor:pointer;}
-.receipt-split-total{font-size:.78rem;color:#475569;font-weight:800;text-align:right;}
-.receipt-modal-actions{display:flex;justify-content:flex-end;gap:.55rem;margin-top:1rem;}
-html[data-theme="dark"] .receipt-actual-qty{
-    background:#0f1726;
-    border-color:#314155;
-    color:#eff6ff;
-}
-html[data-theme="dark"] .receipt-split-toggle{
-    background:#152033;
-    border-color:#2b3648;
-    color:#bfdbfe;
-}
-html[data-theme="dark"] .receipt-split-wrap{
-    background:linear-gradient(180deg,#121a2a,#101827);
-    border-color:#263244;
-}
-html[data-theme="dark"] .receipt-split-add,
-html[data-theme="dark"] .receipt-split-none{
-    background:#152033;
-    border-color:#314155;
-    color:#dbe7f5;
-}
-html[data-theme="dark"] .receipt-split-none.active{
-    background:rgba(37,99,235,.22);
-    border-color:rgba(96,165,250,.45);
-    color:#bfdbfe;
-}
-html[data-theme="dark"] .receipt-split-row{
-    background:#121a2a;
-    border-color:#263244;
-}
-html[data-theme="dark"] .receipt-split-cell label,
-html[data-theme="dark"] .receipt-split-title{
-    color:#eff6ff;
-}
-html[data-theme="dark"] .receipt-split-caption,
-html[data-theme="dark"] .receipt-split-total{
-    color:#8ea3bd;
-}
-html[data-theme="dark"] .receipt-split-cell input{
-    background:#0f1726;
-    border-color:#314155;
-    color:#eff6ff;
-}
-html[data-theme="dark"] .receipt-split-qty.is-auto input{
-    background:#162133;
-    color:#bfdbfe;
-}
-html[data-theme="dark"] .receipt-split-row-badge{
-    background:#334155;
-    color:#eff6ff;
-}
-html[data-theme="dark"] .receipt-split-remove{
-    background:rgba(127,29,29,.34);
-    color:#fecaca;
-}
-@media (max-width: 760px){
-  .receipt-modal-summary,.receipt-modal-grid{grid-template-columns:1fr;}
-  .receipt-split-row{grid-template-columns:1fr;}
-}
-.issue-empty{padding:2rem 1rem!important;text-align:center;color:#94a3b8!important;background:linear-gradient(180deg,#ffffff,#f8fafc)!important;}
-@media (max-width: 960px){
-  .issue-status-board{padding:0.75rem;}
-  .issue-status-table{min-width:860px;}
-  .issue-note-box{max-width:260px;}
-  .export-pending-top{grid-template-columns:repeat(2,minmax(0,1fr));}
-  .export-pending-bottom{grid-template-columns:1fr;}
-  .export-pending-stack.process{align-items:flex-start;justify-self:stretch;min-width:0;}
-}
-@media (max-width: 760px){
-  .modal-bg{padding:0.65rem;}
-  .material-modal{width:min(100%,96vw);max-height:92vh;padding:1rem;border-radius:18px;}
-  .material-modal-top{align-items:flex-start;}
-  .material-modal-top .btn{flex:0 0 auto;}
-  .material-header-grid{grid-template-columns:1fr;gap:0.6rem;}
-  .material-header-item{padding:0.75rem 0.8rem;}
-  .material-header-item .value{font-size:0.98rem;word-break:keep-all;overflow-wrap:anywhere;}
-  .material-detail-tabs{flex-wrap:wrap;}
-  .material-detail-tab{flex:1 1 calc(50% - 0.4rem);text-align:center;padding:0.56rem 0.8rem;}
-  .lot-inline-form{grid-template-columns:1fr;}
-  .lot-inline-form .lot-submit{justify-self:stretch;width:100%;}
-  #materialLotsPanel .table-container,
-  #materialLogsPanel .table-container,
-  #materialReceivePanel .table-container{overflow:visible;}
-  #materialLotsPanel table,
-  #materialLogsPanel table,
-  #materialReceivePanel table{min-width:0!important;}
-  #materialLotsPanel thead,
-  #materialLogsPanel thead,
-  #materialReceivePanel thead{display:none;}
-  #materialLotsPanel table,
-  #materialLotsPanel tbody,
-  #materialLogsPanel table,
-  #materialLogsPanel tbody,
-  #materialReceivePanel table,
-  #materialReceivePanel tbody{display:block;width:100%;}
-  #lotTableBody tr,
-  #usageLogTableBody tr,
-  #receiveLogTableBody tr{
-    display:block;
-    margin-bottom:.75rem;
-    border:1px solid #e6edf5;
-    border-radius:16px;
-    overflow:hidden;
-    background:#fff;
-    box-shadow:0 8px 20px rgba(15,23,42,.05);
-  }
-  #lotTableBody td,
-  #usageLogTableBody td,
-  #receiveLogTableBody td{
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:.7rem;
-    width:100%;
-    padding:.7rem .8rem;
-    border:none;
-    border-top:1px solid #eef2f7;
-    background:#fff;
-    white-space:normal;
-    box-sizing:border-box;
-  }
-  #lotTableBody td:first-child,
-  #usageLogTableBody td:first-child,
-  #receiveLogTableBody td:first-child{border-top:none;}
-  #lotTableBody td::before,
-  #usageLogTableBody td::before,
-  #receiveLogTableBody td::before{
-    flex:0 0 78px;
-    font-size:.72rem;
-    font-weight:900;
-    color:#64748b;
-    line-height:1.4;
-    content:'';
-  }
-  #lotTableBody td:nth-child(1)::before{content:'보유 위치';}
-  #lotTableBody td:nth-child(2)::before{content:'로트';}
-  #lotTableBody td:nth-child(3)::before{content:'입고일';}
-  #lotTableBody td:nth-child(4)::before{content:'제조일';}
-  #lotTableBody td:nth-child(5)::before{content:'소비기한';}
-  #lotTableBody td:nth-child(6)::before{content:'입고수량';}
-  #lotTableBody td:nth-child(7)::before{content:'현재수량';}
-  #lotTableBody td:nth-child(8)::before{content:'관리';}
-  #usageLogTableBody td:nth-child(1)::before{content:'사용일시';}
-  #usageLogTableBody td:nth-child(2)::before{content:'생산번호';}
-  #usageLogTableBody td:nth-child(3)::before{content:'상품명';}
-  #usageLogTableBody td:nth-child(4)::before{content:'사용 로트';}
-  #usageLogTableBody td:nth-child(5)::before{content:'사용수량';}
-  #usageLogTableBody td:nth-child(6)::before{content:'로트 잔량';}
-  #usageLogTableBody td:nth-child(7)::before{content:'사용자';}
-  #receiveLogTableBody td:nth-child(1)::before{content:'입고일시';}
-  #receiveLogTableBody td:nth-child(2)::before{content:'제조일';}
-  #receiveLogTableBody td:nth-child(3)::before{content:'소비기한';}
-  #receiveLogTableBody td:nth-child(4)::before{content:'입고수량';}
-  #receiveLogTableBody td:nth-child(5)::before{content:'구분';}
-  #receiveLogTableBody td:nth-child(6)::before{content:'비고';}
-  #lotTableBody td:last-child,
-  #usageLogTableBody td:last-child,
-  #receiveLogTableBody td:last-child{align-items:flex-start;}
-  #lotTableBody td:last-child .btn,
-  #lotTableBody td:last-child form,
-  #lotTableBody td:last-child form .btn{width:100%;}
-  .lot-actions{flex-direction:column;align-items:stretch;width:100%;}
-  .lot-code{font-size:0.84rem;word-break:break-all;}
-  #materialsListCard .table-container{overflow-x:visible;margin:0;padding:0;}
-  #materialsTable{min-width:0!important;}
-  #materialsTable thead{display:none;}
-  #materialsTable,
-  #materialsTable tbody{display:block;width:100%;}
-  #materialsTable tbody tr{
-    display:block;
-    margin-bottom:.8rem;
-    border:1px solid #e6edf5;
-    border-radius:16px;
-    overflow:hidden;
-    background:#fff;
-    box-shadow:0 8px 20px rgba(15,23,42,.05);
-  }
-  #materialsTable tbody td{
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:.8rem;
-    width:100%;
-    padding:.72rem .82rem;
-    border:none;
-    border-top:1px solid #eef2f7;
-    background:#fff;
-  }
-  #materialsTable tbody td:first-child{border-top:none;}
-  #materialsTable tbody td::before{
-    flex:0 0 88px;
-    font-size:.72rem;
-    font-weight:900;
-    color:#64748b;
-    line-height:1.45;
-    content:'';
-  }
-  #materialsTable tbody td:nth-child(1)::before{content:'코드';}
-  #materialsTable tbody td:nth-child(2)::before{content:'부자재명';}
-  #materialsTable tbody td:nth-child(3)::before{content:'업체';}
-  #materialsTable tbody td:nth-child(4)::before{content:'단위';}
-  #materialsTable tbody td:nth-child(5)::before{content:'작업장 재고';}
-  #materialsTable tbody td:nth-child(6)::before{content:'총재고';}
-  #materialsTable tbody td:nth-child(7)::before{content:'최소';}
-  #materialsTable tbody td:nth-child(8)::before{content:'관리';}
-  #materialsTable tbody td:last-child{flex-direction:column;align-items:stretch;gap:.45rem;}
-  #materialsTable tbody td:last-child::before{flex:none;}
-  #materialsTable tbody td:last-child .btn,
-  #materialsTable tbody td:last-child form,
-  #materialsTable tbody td:last-child form .btn{width:100%;}
-  #materialsTable .material-action-group{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;}
-  #materialsTable .material-action-group form{display:block;width:100%;}
-  #materialsTable .mat-name-link{font-size:.92rem!important;line-height:1.45;overflow-wrap:anywhere;}
-  #materialsTable tbody td strong{white-space:normal;text-align:right;}
-  .export-complete-row,.export-complete-form{flex-wrap:wrap;}
-  .export-complete-qty,.export-complete-note{width:100%!important;min-width:0;}
-  .export-pending-top{grid-template-columns:1fr;}
-  .export-pending-stack.process{justify-content:flex-start;align-items:flex-start;}
-  #materialsFilterForm{grid-template-columns:1fr!important;}
-  #materialsFilterForm > div{grid-column:1 / -1!important;}
-  #materialsFilterForm .btn,
-  #materialsFilterForm .btn-reset{width:100%;justify-content:center;}
-  .req-tabs,.issue-status-tabs,.issue-date-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.18rem;-webkit-overflow-scrolling:touch;}
-  .req-tab-btn,.issue-status-btn,.issue-date-btn,.issue-date-picker-btn{flex:0 0 auto;}
-  .request-builder-card{padding:.85rem;border-radius:16px;}
-  .request-builder-head,
-  .issue-status-head{flex-direction:column;align-items:stretch;}
-  .issue-status-actions{justify-content:flex-start;}
-  .request-inline-actions,
-  .request-submit-bar{flex-direction:column;align-items:stretch;}
-  .request-submit-bar .btn,
-  .request-inline-actions .btn,
-  .issue-status-actions .btn,
-  .issue-status-actions form,
-  .issue-status-actions form .btn,
-  .bulk-mode-actions{width:100%;}
-  .bulk-mode-actions{justify-content:space-between;}
-  .request-list-table,
-  .issue-status-table{min-width:0!important;border-spacing:0;}
-  #issueBulkForm .request-list-table thead,
-  #issueStatusPendingPane .issue-status-table thead,
-  #issueStatusCompletedPane .issue-status-table thead,
-  #exportStatusCompletedPane .issue-status-table thead{display:none;}
-  #issueBulkForm .request-list-table,
-  #issueBulkForm .request-list-table tbody,
-  #issueStatusPendingPane .issue-status-table,
-  #issueStatusPendingPane .issue-status-table tbody,
-  #issueStatusCompletedPane .issue-status-table,
-  #issueStatusCompletedPane .issue-status-table tbody,
-  #exportStatusCompletedPane .issue-status-table,
-  #exportStatusCompletedPane .issue-status-table tbody{display:block;width:100%;}
-  #issueBulkForm .request-list-table tbody tr,
-  #issueStatusPendingPane .issue-status-table tbody tr,
-  #issueStatusCompletedPane .issue-status-table tbody tr,
-  #exportStatusCompletedPane .issue-status-table tbody tr{
-    display:block;
-    margin-bottom:.8rem;
-    border:1px solid #e6edf5;
-    border-radius:16px;
-    overflow:hidden;
-    background:#fff;
-    box-shadow:0 8px 20px rgba(15,23,42,.05);
-  }
-  #issueBulkForm .request-list-table tbody td,
-  #issueStatusPendingPane .issue-status-table tbody td,
-  #issueStatusCompletedPane .issue-status-table tbody td,
-  #exportStatusCompletedPane .issue-status-table tbody td{
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:.8rem;
-    width:100%;
-    padding:.72rem .82rem;
-    border:none;
-    border-top:1px solid #eef2f7;
-    background:#fff;
-  }
-  #issueBulkForm .request-list-table tbody td:first-child,
-  #issueStatusPendingPane .issue-status-table tbody td:first-child,
-  #issueStatusCompletedPane .issue-status-table tbody td:first-child,
-  #exportStatusCompletedPane .issue-status-table tbody td:first-child{border-top:none;}
-  #issueBulkForm .request-list-table tbody td::before,
-  #issueStatusPendingPane .issue-status-table tbody td::before,
-  #issueStatusCompletedPane .issue-status-table tbody td::before,
-  #exportStatusCompletedPane .issue-status-table tbody td::before{
-    flex:0 0 92px;
-    font-size:.72rem;
-    font-weight:900;
-    color:#64748b;
-    line-height:1.45;
-    content:'';
-  }
-  #issueBulkForm .request-list-table tbody td{flex-direction:column;align-items:stretch;gap:.45rem;}
-  #issueBulkForm .request-list-table tbody td::before{flex:none;}
-  #issueBulkForm .request-list-table tbody td:nth-child(1)::before{content:'코드';}
-  #issueBulkForm .request-list-table tbody td:nth-child(2)::before{content:'자재명';}
-  #issueBulkForm .request-list-table tbody td:nth-child(4)::before{content:'요청수량';}
-  #issueBulkForm .request-list-table tbody td:nth-child(5)::before{content:'환산수량';}
-  #issueBulkForm .request-list-table tbody td:nth-child(6)::before{content:'비고';}
-  #issueBulkForm .request-list-table tbody td:nth-child(7)::before{content:'관리';}
-  #issueBulkForm .request-list-table tbody td:nth-child(7) .btn{width:100%;}
-  #issueStatusPendingPane .issue-status-table tbody td:nth-child(1)::before{content:'요청 정보';}
-  #issueStatusPendingPane .issue-status-table tbody td:nth-child(2)::before{content:'코드';}
-  #issueStatusPendingPane .issue-status-table tbody td:nth-child(3)::before{content:'자재명';}
-  #issueStatusPendingPane .issue-status-table tbody td:nth-child(4)::before{content:'요청수량';}
-  #issueStatusPendingPane .issue-status-table tbody td:nth-child(5)::before{content:'실입고수량';}
-  #issueStatusPendingPane .issue-status-table tbody td:nth-child(6)::before{content:'상태';}
-  #issueStatusPendingPane .issue-status-table tbody td:nth-child(7)::before{content:'비고';}
-  #issueStatusPendingPane .issue-status-table tbody td:nth-child(8)::before{content:'처리';}
-  #issueStatusCompletedPane .issue-status-table tbody td:nth-child(1)::before{content:'요청 정보';}
-  #issueStatusCompletedPane .issue-status-table tbody td:nth-child(2)::before{content:'코드';}
-  #issueStatusCompletedPane .issue-status-table tbody td:nth-child(3)::before{content:'자재명';}
-  #issueStatusCompletedPane .issue-status-table tbody td:nth-child(4)::before{content:'요청수량';}
-  #issueStatusCompletedPane .issue-status-table tbody td:nth-child(5)::before{content:'지급수량';}
-  #issueStatusCompletedPane .issue-status-table tbody td:nth-child(6)::before{content:'완료일';}
-  #issueStatusCompletedPane .issue-status-table tbody td:nth-child(7)::before{content:'비고';}
-  #issueStatusCompletedPane .issue-status-table tbody td:nth-child(8)::before{content:'처리';}
-  #exportStatusCompletedPane .issue-status-table tbody td:nth-child(1)::before{content:'요청 정보';}
-  #exportStatusCompletedPane .issue-status-table tbody td:nth-child(2)::before{content:'코드';}
-  #exportStatusCompletedPane .issue-status-table tbody td:nth-child(3)::before{content:'자재명';}
-  #exportStatusCompletedPane .issue-status-table tbody td:nth-child(4)::before{content:'로트';}
-  #exportStatusCompletedPane .issue-status-table tbody td:nth-child(5)::before{content:'반출수량';}
-  #exportStatusCompletedPane .issue-status-table tbody td:nth-child(6)::before{content:'완료일';}
-  #exportStatusCompletedPane .issue-status-table tbody td:nth-child(7)::before{content:'사유';}
-  #exportStatusCompletedPane .issue-status-table tbody td:nth-child(8)::before{content:'메모';}
-  #exportStatusCompletedPane .issue-status-table tbody td:nth-child(9)::before{content:'처리';}
-  #issueStatusPendingPane .issue-note-box,
-  #issueStatusCompletedPane .issue-note-box,
-  #exportStatusCompletedPane .issue-note-box{max-width:none;width:100%;}
-  #issueBulkForm .request-list-table tbody td.request-empty,
-  #issueStatusPendingPane .issue-status-table tbody td.issue-empty,
-  #issueStatusCompletedPane .issue-status-table tbody td.issue-empty,
-  #exportStatusCompletedPane .issue-status-table tbody td.issue-empty{
-    display:block;
-    text-align:center;
-  }
-  #issueBulkForm .request-list-table tbody td.request-empty::before,
-  #issueStatusPendingPane .issue-status-table tbody td.issue-empty::before,
-  #issueStatusCompletedPane .issue-status-table tbody td.issue-empty::before,
-  #exportStatusCompletedPane .issue-status-table tbody td.issue-empty::before{display:none;}
-  #issueStatusPendingPane .issue-name-cell,
-  #issueStatusCompletedPane .issue-name-cell{min-width:0;}
-  #issueStatusPendingPane .issue-manage-stack,
-  #issueStatusCompletedPane .issue-manage-stack{width:100%;justify-content:flex-start;}
-  #issueStatusPendingPane .issue-manage-stack form,
-  #issueStatusCompletedPane .issue-manage-stack form{width:100%;}
-  #issueStatusPendingPane .issue-manage-stack .btn,
-  #issueStatusCompletedPane .issue-manage-stack .btn{width:100%;justify-content:center;}
-  .export-pending-card-cell{padding:.2rem!important;}
-  .export-pending-card{gap:.75rem;}
-  .export-pending-bottom{grid-template-columns:1fr;}
-  .export-complete-row,
-  .export-complete-actions{width:100%;}
-  .export-complete-form,
-  .export-complete-delete{width:100%;}
-  .export-complete-form .btn,
-  .export-complete-delete .btn{width:100%;}
-}
-
-html[data-theme="dark"] #materialsListCard{
-  background:linear-gradient(180deg,#121a2a 0%,#0f1726 100%);
-  border:1px solid #263244;
-  box-shadow:0 20px 40px rgba(2,6,23,.28);
-}
-html[data-theme="dark"] #materialsListCard h2{color:#eff6ff;}
-html[data-theme="dark"] #materialsListCard > div[style*="border:1px solid #dbeafe"]{
-  background:
-    radial-gradient(circle at top right, rgba(96,165,250,.12), transparent 34%),
-    linear-gradient(180deg,#152033 0%,#101827 100%) !important;
-  border-color:#2b3c55 !important;
-  box-shadow:0 16px 30px rgba(2,6,23,.22);
-}
-html[data-theme="dark"] #materialsFilterForm label{color:#9fb3cc !important;}
-html[data-theme="dark"] #materialsFilterForm select,
-html[data-theme="dark"] #materialsFilterForm input{
-  background:#152033 !important;
-  border-color:#334155 !important;
-  color:#eff6ff !important;
-}
-html[data-theme="dark"] #materialsFilterForm input::placeholder{color:#8ea3bd;}
-html[data-theme="dark"] #materialsFilterReset{
-  background:#223046 !important;
-  border-color:#334155 !important;
-  color:#dbe7f5 !important;
-}
-html[data-theme="dark"] #materialsTable tbody tr{
-  background:linear-gradient(180deg,#121a2a 0%,#101827 100%);
-  border-color:#263244;
-  box-shadow:0 14px 28px rgba(2,6,23,.22);
-}
-html[data-theme="dark"] #materialsTable tbody td{
-  background:transparent;
-  border-top-color:#223046;
-  color:#dbe7f5;
-}
-html[data-theme="dark"] #materialsTable tbody td::before{
-  color:#8ea3bd;
-}
-html[data-theme="dark"] #materialsTable tbody td strong,
-html[data-theme="dark"] #materialsTable .mat-name-link{
-  color:#eff6ff !important;
-}
-html[data-theme="dark"] #materialsTable tbody td:last-child{
-  background:transparent;
-}
-html[data-theme="dark"] #materialsTable tbody td:nth-child(5) strong,
-html[data-theme="dark"] #materialsTable tbody td:nth-child(6) strong{
-  color:#86efac !important;
-}
-html[data-theme="dark"] #materialsTable tbody td:nth-child(7) strong{
-  color:#bfdbfe !important;
-}
-
-@media (max-width: 768px) {
-  html[data-theme="dark"] #issueBulkForm .request-list-table tbody tr,
-  html[data-theme="dark"] #issueStatusPendingPane .issue-status-table tbody tr,
-  html[data-theme="dark"] #issueStatusCompletedPane .issue-status-table tbody tr,
-  html[data-theme="dark"] #exportStatusCompletedPane .issue-status-table tbody tr{
-    background:linear-gradient(180deg,#121a2a 0%,#101827 100%) !important;
-    border-color:#263244 !important;
-    box-shadow:0 14px 28px rgba(2,6,23,.28) !important;
-  }
-  html[data-theme="dark"] #issueBulkForm .request-list-table tbody td,
-  html[data-theme="dark"] #issueStatusPendingPane .issue-status-table tbody td,
-  html[data-theme="dark"] #issueStatusCompletedPane .issue-status-table tbody td,
-  html[data-theme="dark"] #exportStatusCompletedPane .issue-status-table tbody td{
-    background:#121a2a !important;
-    color:#dbe7f5 !important;
-    border-top-color:#223046 !important;
-  }
-  html[data-theme="dark"] #issueBulkForm .request-list-table tbody td::before,
-  html[data-theme="dark"] #issueStatusPendingPane .issue-status-table tbody td::before,
-  html[data-theme="dark"] #issueStatusCompletedPane .issue-status-table tbody td::before,
-  html[data-theme="dark"] #exportStatusCompletedPane .issue-status-table tbody td::before{
-    color:#8ea3bd !important;
-  }
-  html[data-theme="dark"] #issueBulkForm .request-list-table tbody td.request-empty,
-  html[data-theme="dark"] #issueStatusPendingPane .issue-status-table tbody td.issue-empty,
-  html[data-theme="dark"] #issueStatusCompletedPane .issue-status-table tbody td.issue-empty,
-  html[data-theme="dark"] #exportStatusCompletedPane .issue-status-table tbody td.issue-empty{
-    background:#162133 !important;
-    color:#8ea3bd !important;
-    border-top-color:#263244 !important;
-  }
-  html[data-theme="dark"] #issueBulkForm .request-qty-box,
-  html[data-theme="dark"] #issueBulkForm .request-qty-unit,
-  html[data-theme="dark"] #issueBulkForm .request-note-input,
-  html[data-theme="dark"] #issueBulkForm .request-qty-input,
-  html[data-theme="dark"] #issueStatusPendingPane .issue-note-box,
-  html[data-theme="dark"] #issueStatusCompletedPane .issue-note-box,
-  html[data-theme="dark"] #exportStatusCompletedPane .issue-note-box{
-    background:#162133 !important;
-    border-color:#314155 !important;
-    color:#e5eefc !important;
-  }
-  html[data-theme="dark"] #issueBulkForm .request-note-input::placeholder{
-    color:#8ea3bd !important;
-  }
-  html[data-theme="dark"] .receipt-modal-body,
-  html[data-theme="dark"] .receipt-modal-summary,
-  html[data-theme="dark"] .receipt-modal-grid{
-    background:transparent !important;
-  }
-  html[data-theme="dark"] .receipt-summary-item,
-  html[data-theme="dark"] .receipt-split-wrap,
-  html[data-theme="dark"] .receipt-split-row{
-    background:linear-gradient(180deg,#121a2a 0%,#101827 100%) !important;
-    border-color:#263244 !important;
-    color:#dbe7f5 !important;
-  }
-  html[data-theme="dark"] .receipt-split-title,
-  html[data-theme="dark"] .receipt-split-cell label{
-    color:#eff6ff !important;
-  }
-  html[data-theme="dark"] .receipt-split-caption{
-    color:#8ea3bd !important;
-  }
-  html[data-theme="dark"] .receipt-split-add,
-  html[data-theme="dark"] .receipt-split-none,
-  html[data-theme="dark"] .receipt-modal-close{
-    background:#162133 !important;
-    border-color:#334155 !important;
-    color:#dbe7f5 !important;
-  }
-  html[data-theme="dark"] .receipt-split-none.active{
-    background:linear-gradient(135deg,#1d4ed8,#2563eb) !important;
-    border-color:#2563eb !important;
-    color:#fff !important;
-  }
-  html[data-theme="dark"] .receipt-split-cell input,
-  html[data-theme="dark"] .receipt-actual-qty,
-  html[data-theme="dark"] #receiptProcessNote,
-  html[data-theme="dark"] #exportProcessNote,
-  html[data-theme="dark"] #exportCompletedAt{
-    background:#0f1726 !important;
-    border-color:#314155 !important;
-    color:#eff6ff !important;
-  }
-  html[data-theme="dark"] .receipt-split-qty.is-auto input{
-    background:#162133 !important;
-    color:#c7d3e3 !important;
-  }
-}
-
-
-.completed-search-btn{margin-left:auto;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:.55rem .95rem;font-weight:800;cursor:pointer;white-space:nowrap}
-.completed-search-modal{width:min(850px,96vw)} .completed-search-filters{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:.65rem;align-items:end}
-.completed-search-filters label{display:block;font-size:.78rem;font-weight:800;color:#475569;margin-bottom:.3rem} .completed-search-filters input{box-sizing:border-box;width:100%;min-width:0;padding:.65rem;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a}
-.completed-search-reset{padding:.65rem;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#334155;cursor:pointer} .completed-search-count{margin:1rem 0 .5rem;color:#64748b;font-size:.83rem;font-weight:700}
-.completed-search-results{display:grid;gap:.5rem} .completed-search-result{width:100%;text-align:left;border:1px solid #dbe5f0;background:#fff;border-radius:12px;padding:.8rem;cursor:pointer;color:#334155} .completed-search-result:hover,.completed-search-result:focus-visible{border-color:#3b82f6;background:#eff6ff} .completed-search-result strong{display:block;color:#0f172a;margin-bottom:.3rem;overflow-wrap:anywhere} .completed-search-result span{font-size:.82rem;line-height:1.5;overflow-wrap:anywhere} .completed-search-empty{padding:2rem;text-align:center;color:#64748b}
-html[data-theme="dark"] .completed-search-btn{background:#172b4d;border-color:#365a96;color:#bfdbfe} html[data-theme="dark"] .completed-search-filters label,html[data-theme="dark"] .completed-search-count{color:#a9bbd1} html[data-theme="dark"] .completed-search-filters input,html[data-theme="dark"] .completed-search-reset,html[data-theme="dark"] .completed-search-result{background:#172235;border-color:#334155;color:#dbe7f5} html[data-theme="dark"] .completed-search-result strong{color:#f1f5f9} html[data-theme="dark"] .completed-search-result:hover,html[data-theme="dark"] .completed-search-result:focus-visible{background:#203554;border-color:#60a5fa}
-@media(max-width:700px){.completed-search-filters{grid-template-columns:1fr 1fr}.completed-search-filters .search-keyword{grid-column:1 / -1}.completed-search-reset{grid-column:1 / -1}.completed-search-btn{margin-left:0}}
-.completed-search-modal form.completed-search-filters{display:grid;flex:none;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:.8rem;padding:1rem;border:1px solid #dbe5f0;border-radius:14px;background:#f8fafc}
-.completed-search-filters input{height:42px}.completed-search-filters input:focus{outline:2px solid #60a5fa;outline-offset:1px}
-.completed-search-actions{grid-column:1 / -1;display:flex;justify-content:flex-end;gap:.5rem}
-.completed-search-submit,.completed-search-reset{min-height:40px;padding:.55rem 1.1rem;font-weight:800}
-.completed-search-submit{border:0;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer}.completed-search-submit:hover{background:#1d4ed8}
-.completed-search-count{margin:1.2rem 0 .65rem}.completed-search-result{padding:1rem}.completed-search-result strong{font-size:.95rem;margin-bottom:.45rem}.completed-search-result span{color:#64748b}
-.completed-search-empty{padding:3rem 1rem;border:1px dashed #cbd5e1;border-radius:14px;line-height:1.6}
-html[data-theme="dark"] .completed-search-modal form.completed-search-filters{background:#101b2d;border-color:#334155}
-html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-theme="dark"] .completed-search-empty{border-color:#334155;color:#a9bbd1}
-@media(max-width:700px){.completed-search-modal form.completed-search-filters{grid-template-columns:1fr 1fr}.completed-search-actions{grid-column:1 / -1}.completed-search-reset{grid-column:auto}.completed-search-actions button{flex:1}}
-
-
-@media (min-width: 761px){
-  .material-usage-log-table{table-layout:fixed;min-width:1000px;}
-  .material-usage-log-table th:nth-child(1),.material-usage-log-table td:nth-child(1){width:11%;white-space:nowrap;}
-  .material-usage-log-table th:nth-child(2),.material-usage-log-table td:nth-child(2){width:8%;}
-  .material-usage-log-table th:nth-child(3),.material-usage-log-table td:nth-child(3){width:21%;}
-  .material-usage-log-table th:nth-child(4),.material-usage-log-table td:nth-child(4){width:31%;overflow-wrap:anywhere;}
-  .material-usage-log-table th:nth-child(5),.material-usage-log-table td:nth-child(5){width:9%;}
-  .material-usage-log-table th:nth-child(6),.material-usage-log-table td:nth-child(6){width:11%;}
-  .material-usage-log-table th:nth-child(7),.material-usage-log-table td:nth-child(7){width:9%;}
-}
-</style>
+<link rel="stylesheet" href="/static/css/materials.css">
+{% if not classic_requests %}<link rel="stylesheet" href="/static/css/material-requests.css">{% endif %}
+{% if not classic_requests and not is_logistics_role %}<link rel="stylesheet" href="/static/css/material-completion.css">{% endif %}
+<link rel="stylesheet" href="/static/css/material-inventory.css">
 {% endblock %}
 {% block content %}
 {%- set _r = user.role if (user is defined and user.role) else ('admin' if (user is defined and user.is_admin) else 'readonly') -%}
@@ -1501,52 +12,61 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
 {%- set can_manage_lots = (user is defined and user.is_admin) -%}
 {%- set is_logistics_role = false -%}
 
-<h1>부자재 관리</h1>
-{% set MAT_CATS = ['기름','소금','내포','외포','캔','실리카','트레이','박스','뚜껑','각대','기타'] %}
+<div class="mi mi-top">
+    <h1><svg width="31" height="31" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 2 7v10l10 5 10-5V7zM2 7l10 5 10-5M12 12v10M7 4.5l10 5V14"/></svg> 부자재 관리</h1>
+    <span>작업장별 재고와 생산에 필요한 부자재를 확인합니다.</span>
+    <div class="mi-actions">
+        <button id="requestPanelToggleBtn" onclick="toggleRequestPanel()" aria-expanded="false" aria-controls="reqBody">불출 / 반출 <b>{{ issue_requests_pending|length + export_requests_pending|length }}</b> <span id="requestPanelToggleBadge">열기</span></button>
+        <a id="mi-download" href="?download=xlsx" title="현재 검색 결과와 선택한 상태의 품목을 저장합니다">⇩ 엑셀 다운로드</a>
+        {% if can_manage_material_master %}<button class="mi-primary" onclick="openAddForm()">＋ 부자재 등록</button>{% endif %}
+    </div>
+</div>
+{% set MAT_CATS = (['기름','소금','내포','외포','캔','실리카','트레이','박스','뚜껑','각대','기타'] + (categories|reject('none')|select|list))|unique|list %}
 {% set UPPER_UNITS = ['CAN','P','포대','BOX'] %}
 
 {% if can_manage_material_master %}
-<div id="editModal" class="modal-bg">
-    <div class="modal-box material-edit-modal">
-        <div style="display:flex;justify-content:flex-start;margin-bottom:0.5rem;">
-            <button type="button" class="btn btn-secondary btn-small" onclick="document.getElementById('editModal').style.display='none'">종료</button>
+<div id="editModal" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="mi-edit-title">
+    <div class="modal-box material-edit-modal mi mi-editor">
+        <div class="mi-panel-head">
+            <h3 id="mi-edit-title">부자재 수정</h3>
+            <button type="button" class="mi-close" aria-label="닫기" onclick="document.getElementById('editModal').style.display='none'">닫기</button>
         </div>
-        <h3 style="margin-bottom:1rem;">부자재 수정</h3>
         <form method="POST" action="/materials/update">
             <input type="hidden" name="material_id" id="edit_id">
             <input type="hidden" name="return_url" id="edit_return_url" value="{{ current_view_url or url_for('materials.materials') }}">
              
             <div class="grid grid-2">
                 <div class="form-group">
-                    <label>자재 코드</label>
+                    <label for="edit_code">자재 코드</label>
                     <input type="text" name="code" id="edit_code" required 
                            style="background-color: #f8faff; border: 1px solid #667eea; font-weight: bold;">
                 </div>
 
                 <div class="form-group">
-                    <label>분류</label>
+                    <label for="edit_cat">분류</label>
                     <select name="category" id="edit_cat">
                         {% for c in MAT_CATS %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
                     </select>
                 </div>
 
-                <div class="form-group"><label>부자재명</label><input type="text" name="name" id="edit_name" required></div>
-                <div class="form-group"><label>단위</label><input type="text" name="unit" id="edit_unit"></div>
+                <div class="form-group"><label for="edit_name">부자재명</label><input type="text" name="name" id="edit_name" required></div>
+                <div class="form-group"><label for="edit_unit">단위</label><input type="text" name="unit" id="edit_unit"></div>
+                <div class="form-group"><label for="edit_spec">규격</label><input type="text" name="spec" id="edit_spec"></div>
                 <div class="form-group">
-                    <label>상위 단위</label>
+                    <label for="edit_upper_unit">상위 단위</label>
                     <select name="upper_unit" id="edit_upper_unit">
                         <option value="">없음</option>
                         {% for u in UPPER_UNITS %}<option value="{{ u }}">{{ u }}</option>{% endfor %}
                     </select>
                 </div>
-                <div class="form-group"><label>상위 단위 환산값</label><input type="number" name="upper_unit_qty" id="edit_upper_unit_qty" step="0.01" min="0"></div>
-                <div class="form-group"><label>MOQ</label><input type="number" name="moq" id="edit_moq" step="0.01" min="0"></div>
-                <div class="form-group"><label>작업장 재고</label><input type="number" name="current_stock" id="edit_stock" step="0.01" readonly style="background:#f1f5f9;color:#475569;"></div>
-                <div class="form-group"><label>총재고</label><input type="number" id="edit_total_stock" step="0.01" readonly style="background:#f1f5f9;color:#475569;"></div>
-                <div class="form-group"><label>최소 재고</label><input type="number" name="min_stock" id="edit_min" step="0.01"></div>
+                <div class="form-group"><label for="edit_upper_unit_qty">상위 단위 환산값</label><input type="number" name="upper_unit_qty" id="edit_upper_unit_qty" step="0.01" min="0"></div>
+                <div class="form-group"><label for="edit_moq">MOQ</label><input type="number" name="moq" id="edit_moq" step="0.01" min="0"></div>
+                <div class="form-group"><label for="edit_stock">작업장 재고</label><input type="number" name="current_stock" id="edit_stock" step="0.01" readonly style="background:#f1f5f9;color:#475569;"></div>
+                <div class="form-group"><label for="edit_total_stock">총재고</label><input type="number" id="edit_total_stock" step="0.01" readonly style="background:#f1f5f9;color:#475569;"></div>
+                <div class="form-group"><label for="edit_min">최소 재고</label><input type="number" name="min_stock" id="edit_min" step="0.01"></div>
                 
                 <div class="form-group">
-                    <label>공급업체</label>
+                    <label for="edit_supplier">공급업체</label>
                     <select name="supplier_id" id="edit_supplier">
                         <option value="">없음</option>
                         {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
@@ -1556,17 +76,17 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
 
             <div style="text-align:right;margin-top:1rem;display:flex;gap:0.5rem;justify-content:flex-end;">
                 <button type="button" class="btn btn-secondary btn-small" onclick="document.getElementById('editModal').style.display='none'">취소</button>
-                <button type="submit" class="btn btn-small">저장</button>
+                <button type="submit" class="btn btn-small mi-primary">저장</button>
             </div>
         </form>
     </div>
 </div>
 {% endif %}
 
-<div id="materialDetailModal" class="modal-bg">
-    <div class="modal-box material-modal">
+<div id="materialDetailModal" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="mi-detail-title">
+    <div class="modal-box material-modal mi mi-detail-panel">
         <div class="material-modal-top">
-            <h3 style="margin:0;">부자재 상세 관리</h3>
+            <h3 id="mi-detail-title">부자재 상세</h3>
             <div style="display:flex;gap:0.5rem;">
                 <button type="button" class="btn btn-secondary btn-small" onclick="closeMaterialDetailModal()">닫기</button>
             </div>
@@ -1574,10 +94,11 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
 
         <div class="material-header-grid">
             <div class="material-header-item"><span class="label">코드</span><span class="value" id="md_code">-</span></div>
-            <div class="material-header-item"><span class="label">제품명</span><span class="value" id="md_name">-</span></div>
+            <div class="material-header-item"><span class="label">부자재명</span><span class="value" id="md_name">-</span></div>
             <div class="material-header-item"><span class="label">제조사(업체)</span><span class="value" id="md_supplier">-</span></div>
             <div class="material-header-item"><span class="label">단위</span><span class="value" id="md_unit">-</span></div>
-            <div class="material-header-item"><span class="label">총수량</span><span class="value" id="md_total_qty">0</span></div>
+            <div class="material-header-item"><span class="label">규격</span><span class="value" id="md_spec">-</span></div>
+            <div class="material-header-item"><span class="label">작업장 재고</span><span class="value" id="md_total_qty">0</span></div>
         </div>
 
         <div class="material-detail-tabs">
@@ -1716,161 +237,67 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
     </div>
 </div>
 
-<div class="card" id="materialsListCard">
-    <div class="mat-toolbar" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;flex-wrap:wrap;gap:0.5rem;">
-        <h2 style="margin:0;">부자재 목록</h2>
+{% include '_material_inventory.html' %}
 
-        <div class="mat-actions" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
-            {% if can_manage_material_master %}
-            <button type="button" class="btn btn-small" onclick="openAddForm()">+ 추가</button>
-            {% endif %}
+{% from '_material_pending.html' import pending %}
+{% macro request_builder(kind, title) %}
+<div class="mc-links">
+    <button type="button" data-status-link="{{ kind }}StatusPendingBtn">{{ '입고' if kind == 'issue' else '반출' }} 대기 {{ (issue_requests_pending if kind == 'issue' else export_requests_pending)|length }}건 ↓</button>
+    <button type="button" data-status-link="{{ kind }}StatusCompletedBtn">완료 내역 ↓</button>
+</div>
+<div class="mr" data-kind="{{ kind }}" data-title="{{ title }}" data-workplace="{{ current_workplace }}">
+    <section class="mr-panel mr-picker" aria-label="{{ title }} 자재 선택">
+        <div class="mr-head">
+            <h3><span>1</span> 자재 선택</h3>
+            <button type="button" class="mr-link" data-action="jump">담은 목록 <b data-count>0</b> ↓</button>
         </div>
-    </div>
-    <div style="padding:1rem 1.1rem 1.15rem;border:1px solid #dbeafe;border-radius:16px;background:linear-gradient(135deg,#f8fbff 0%, #f8fafc 100%);margin-bottom:1rem;">
-        <form method="GET" action="{{ url_for('materials.materials') }}" id="materialsFilterForm" style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0.75rem;align-items:end;">
-            <input type="hidden" name="show_all_stock" value="{{ '1' if selected_show_all_stock else '0' }}" id="showAllStockInput">
-            <div style="grid-column:span 2;display:flex;flex-direction:column;gap:0.35rem;">
-                <label for="materialSearchField" style="font-size:0.82rem;color:#475569;font-weight:600;">검색 기준</label>
-                <select id="materialSearchField" name="material_search_field" style="padding:0.45rem 0.55rem;border:1px solid #dbe2ea;border-radius:10px;background:#fff;">
-                    <option value="all" {% if selected_material_search_field == 'all' %}selected{% endif %}>전체</option>
-                    <option value="code" {% if selected_material_search_field == 'code' %}selected{% endif %}>코드</option>
-                    <option value="name" {% if selected_material_search_field == 'name' %}selected{% endif %}>품명</option>
-                    <option value="supplier" {% if selected_material_search_field == 'supplier' %}selected{% endif %}>거래처</option>
-                    <option value="category" {% if selected_material_search_field == 'category' %}selected{% endif %}>분류</option>
-                    <option value="unit" {% if selected_material_search_field == 'unit' %}selected{% endif %}>단위</option>
-                </select>
-            </div>
-            <div style="grid-column:span 2;display:flex;flex-direction:column;gap:0.35rem;">
-                <label for="materialTypeFilter" style="font-size:0.82rem;color:#475569;font-weight:600;">대분류</label>
-                <select id="materialTypeFilter" name="material_type" style="padding:0.45rem 0.55rem;border:1px solid #dbe2ea;border-radius:10px;background:#fff;">
-                    <option value="all" {% if selected_material_type == 'all' %}selected{% endif %}>전체</option>
-                    <option value="raw_like" {% if selected_material_type == 'raw_like' %}selected{% endif %}>원재료성 자재</option>
-                    <option value="material_only" {% if selected_material_type == 'material_only' %}selected{% endif %}>일반 부자재</option>
-                </select>
-            </div>
-            <div style="grid-column:span 2;display:flex;flex-direction:column;gap:0.35rem;">
-                <label for="materialCategoryFilter" style="font-size:0.82rem;color:#475569;font-weight:600;">세부 분류</label>
-                <select id="materialCategoryFilter" name="category" style="padding:0.45rem 0.55rem;border:1px solid #dbe2ea;border-radius:10px;background:#fff;">
-                    <option value="">전체 분류</option>
-                    {% for cat in categories %}
-                    <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div style="grid-column:span 3;display:flex;flex-direction:column;gap:0.35rem;">
-                <label for="productBomFilter" style="font-size:0.82rem;color:#475569;font-weight:600;">상품 BOM 필터</label>
-                <select id="productBomFilter" name="product_id" style="padding:0.45rem 0.55rem;border:1px solid #dbe2ea;border-radius:10px;background:#fff;">
-                    <option value="">전체 상품</option>
-                    {% for product in filter_products %}
-                    <option value="{{ product.id }}" {% if selected_product_id == (product.id|string) %}selected{% endif %}>{{ product.name }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div style="grid-column:span 3;display:flex;flex-direction:column;gap:0.35rem;">
-                <label for="materialSearchKeyword" style="font-size:0.82rem;color:#475569;font-weight:600;">키워드 검색</label>
-                <input id="materialSearchKeyword" type="text" name="search" class="search-input" lang="ko" inputmode="text" style="ime-mode: active;" placeholder="예: 박스,유기,P03A008 (쉼표 구분 AND 검색)" value="{{ search_keyword or '' }}">
-            </div>
-            <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;gap:0.5rem;flex-wrap:wrap;">
-                <button type="button" class="btn btn-small {{ 'btn-secondary' if not selected_show_all_stock else '' }}" style="{{ 'background:#0f766e;' if selected_show_all_stock else '' }}" onclick="toggleMaterialShowAllStock()">{{ '현재 재고만 보기' if selected_show_all_stock else '작업장 재고 전체 보기' }}</button>
-                <button type="submit" class="btn btn-small" style="background:#2563eb;">적용</button>
-                <a href="{{ url_for('materials.materials') }}" id="materialsFilterReset" class="btn btn-small btn-secondary">초기화</a>
+        <div class="mr-modes" role="group" aria-label="선택 방식">
+            <button type="button" data-mode="material" aria-pressed="true">부자재 찾기</button>
+            <button type="button" data-mode="product" aria-pressed="false">상품별 BOM</button>
+        </div>
+        <div class="mr-browser">
+            <input id="{{ kind }}Search" type="search" aria-label="{{ title }} 부자재 검색" autocomplete="off" placeholder="부자재명, 코드로 검색">
+            <div class="mr-filters" role="group" aria-label="분류"></div>
+            <div class="mr-meta" role="status"></div>
+            <div class="mr-list"></div>
+        </div>
+        <div class="mr-bom" hidden></div>
+        <div class="mr-feedback" role="status"></div>
+    </section>
+    <section class="mr-panel mr-cart" aria-label="{{ title }} 요청 목록">
+        <div class="mr-head">
+            <h3><span>2</span> {{ title }} 요청 <b data-count>0</b></h3>
+            <button class="mr-link" type="button" data-action="clear" disabled>전체 비우기</button>
+        </div>
+        <form method="POST" action="/{{ kind }}-requests/bulk-add" id="{{ kind }}BulkForm">
+            <div class="mr-empty"><strong>담은 자재가 없습니다</strong>자재를 누르면 여기에서 {{ '수량과 단위' if kind == 'issue' else '로트, 수량, 반출 사유' }}를 입력할 수 있습니다.</div>
+            <div class="mr-rows" id="{{ kind }}ItemsBody"></div>
+            <div class="mr-footer" hidden>
+                <button type="button" class="mr-link" data-action="pick">＋ 자재 더 담기</button>
+                <button class="mr-primary" type="submit">{{ title }} 요청 검토</button>
             </div>
         </form>
-    </div>
-    {% if materials %}
-    <div class="table-container">
-    <table id="materialsTable">
-        <thead>
-            <tr>
-                <th>코드</th>
-                <th>부자재명</th>
-                <th>업체</th>
-                <th>단위</th>
-                <th>{{ current_workplace }} 재고</th>
-                <th>총재고</th>
-                <th>최소</th>
-                <th>관리</th>
-            </tr>
-        </thead>
-        <tbody>
-        {% for m in materials %}
-        <tr>
-            <td>{{ m.code or '-' }}</td>
-            <td>
-                <a href="#" class="mat-name-link" style="font-size:0.85rem;" onclick="openMaterialDetailModal({{ m.id }}); return false;">{{ m.name }}</a>
-                {% if m.min_stock > 0 and m.workplace_stock < m.min_stock %}
-                <span style="background:#fce4ec;color:#c62828;padding:0.1rem 0.4rem;border-radius:8px;font-size:0.7rem;margin-left:0.25rem;">⚠️</span>
-                {% endif %}
-            </td>
-            <td>{{ m.supplier_name or '-' }}</td>
-            <td>{{ m.unit or '-' }}</td>
-            <td><strong style="color:{% if m.min_stock > 0 and m.workplace_stock < m.min_stock %}#e74c3c{% else %}#27ae60{% endif %}">{{ "%.1f"|format(m.workplace_stock) }} {{ m.unit or '' }}</strong></td>
-            <td>{{ "%.1f"|format(m.total_stock) }} {{ m.unit or '' }}</td>
-            <td>{{ "%.1f"|format(m.min_stock) }} {{ m.unit or '' }}</td>
-            <td class="material-row-actions">
-            <div class="material-action-group">
-            <button type="button" class="btn btn-small material-action-btn material-action-detail" onclick="openMaterialDetailModal({{ m.id }});">상세</button>
-            {% if can_manage_material_master %}
-            <button
-                type="button"
-                class="btn btn-small js-open-edit material-action-btn material-action-edit"
-                data-id="{{ m.id }}"
-                data-code="{{ m.code or '' }}"
-                data-name="{{ m.name or '' }}"
-                data-category="{{ m.category or '' }}"
-                data-unit="{{ m.unit or '' }}"
-                data-upper-unit="{{ m.upper_unit or '' }}"
-                data-upper-unit-qty="{{ m.upper_unit_qty if m.upper_unit_qty is not none else '' }}"
-                data-workplace-stock="{{ m.workplace_stock }}"
-                data-total-stock="{{ m.total_stock }}"
-                data-min-stock="{{ m.min_stock }}"
-                data-supplier-id="{{ m.supplier_id or 0 }}"
-                data-moq="{{ m.moq if m.moq is not none else 0 }}"
-                data-workplace="{{ m.workplace or '' }}">
-                수정
-            </button>
-            <form method="POST" action="{{ url_for('materials.delete_material', material_id=m.id) }}"
-                onsubmit="return confirm('{{ m.name }}을(를) 삭제하시겠습니까?\n\n※ BOM에 사용 중이거나 생산 기록이 있으면 삭제할 수 없습니다.')">
-                <button type="submit" class="btn btn-small material-action-btn material-action-delete">삭제</button>
-            </form>
-            {% endif %}
-            </div>
-            </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    {% else %}
-    <p style="text-align:center;color:#999;padding:2rem;font-size:0.85rem;">
-        {% if selected_category %}[{{ selected_category }}] 부자재 없음{% else %}등록된 부자재 없음{% endif %}
-    </p>
-    {% endif %}
+    </section>
+    <dialog class="mr-review" aria-label="{{ title }} 요청 확인">
+        <div class="mr-head"><h3>{{ title }} 요청 확인</h3><button type="button" data-action="cancel">수정하기</button></div>
+        <div class="mr-summary"></div>
+        <button type="button" class="mr-primary" data-action="send">{{ title }} 요청 등록</button>
+    </dialog>
 </div>
+{% endmacro %}
 
 {% if not is_logistics_role %}
 <div class="card" id="requestCard" style="margin-top:1rem;">
-    <button type="button" class="req-header-btn" id="requestPanelToggleBtn" onclick="toggleRequestPanel()" aria-expanded="false" aria-controls="reqBody">
-        <span class="req-header-main">
-            <span class="req-header-icon" aria-hidden="true">📦</span>
-            <span class="req-header-copy">
-                <span class="req-header-title">불출 / 반출 요청</span>
-                <span class="req-header-sub">눌러서 요청 등록과 완료 내역을 열 수 있습니다.</span>
-            </span>
-        </span>
-        <span class="req-header-right">
-            <span class="req-header-badge" id="requestPanelToggleBadge">열기</span>
-            <span class="req-header-arrow" aria-hidden="true">▾</span>
-        </span>
-    </button>
     <div class="req-body" id="reqBody">
-    <div class="req-tabs">
-        <button type="button" class="req-tab-btn req-tab-issue" id="reqTabIssueBtn" onclick="switchReqTab('issue')">불출요청 탭 <span class="req-tab-count">{{ issue_requests_pending|length }}</span></button>
-        <button type="button" class="req-tab-btn req-tab-export" id="reqTabExportBtn" onclick="switchReqTab('export')">반출요청 탭 <span class="req-tab-count">{{ export_requests_pending|length }}</span></button>
+    <div class="req-tabs" style="flex-wrap:wrap;align-items:center;">
+        <button id="requestUiSwitch" type="button" class="btn btn-small btn-secondary" style="order:3;margin-left:auto;white-space:nowrap;" data-mode="{{ 'cards' if classic_requests else 'classic' }}">{{ '새 화면 사용' if classic_requests else '기존 화면 사용' }}</button>
+        <button type="button" class="req-tab-btn req-tab-issue" id="reqTabIssueBtn" onclick="switchReqTab('issue')">불출 요청 <span class="req-tab-count">{{ issue_requests_pending|length }}</span></button>
+        <button type="button" class="req-tab-btn req-tab-export" id="reqTabExportBtn" onclick="switchReqTab('export')">반출 요청 <span class="req-tab-count">{{ export_requests_pending|length }}</span></button>
     </div>
 
     <div id="reqPaneIssue" class="req-pane req-pane-issue">
         {% if not is_logistics_role %}
+        {% if classic_requests %}
         <div class="issue-builder">
             <div class="request-builder-card">
                 <div class="request-builder-head">
@@ -1934,13 +361,17 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
                 </form>
             </div>
         </div>
+        {% else %}
+        {{ request_builder('issue', '불출') }}
+        {% endif %}
         {% endif %}
         <div class="issue-status-tabs">
             <button type="button" class="issue-status-btn" id="issueStatusPendingBtn" onclick="switchIssueStatusTab('pending')">불출 요청 중 <span class="issue-status-count">{{ issue_requests_pending|length }}</span></button>
-            <button type="button" class="issue-status-btn" id="issueStatusCompletedBtn" onclick="switchIssueStatusTab('completed')">불출 완료 <span class="issue-status-count">{{ issue_requests_completed|length }}</span></button>
-            <button type="button" class="completed-search-btn" onclick="openCompletedSearch('issue', this)">⌕ 불출 완료 내역 검색</button>
+            <button type="button" class="issue-status-btn" id="issueStatusCompletedBtn" onclick="switchIssueStatusTab('completed')">불출 완료 <span class="issue-status-count">{{ "{:,}".format(issue_history.total) }}</span></button>
+            <button type="button" class="completed-search-btn" onclick="switchIssueStatusTab('completed'); document.getElementById('receiptHistoryQuery').focus()" >⌕ 불출 완료 내역 검색</button>
         </div>
         <div id="issueStatusPendingPane" class="issue-status-pane">
+{% if not classic_requests and not is_logistics_role %}{{ pending('issue', issue_requests_pending) }}{% else %}
         <div class="issue-status-board">
             <div class="issue-status-head">
                 <div>
@@ -2005,112 +436,125 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
             </table>
         </div>
         </div>
+{% endif %}
         </div>
         <div id="issueStatusCompletedPane" class="issue-status-pane">
         <div class="issue-status-board">
-            <div class="issue-status-head">
-                <div>
-                    <div class="issue-status-title">불출 완료</div>
-                    <div class="issue-status-caption">요청자가 실제 받은 수량으로 입고 완료 처리한 이력입니다.</div>
+            <header class="receipt-history-head">
+                <h3>불출 완료</h3>
+                <a href="#issueStatusPendingBtn" onclick="switchIssueStatusTab('pending')">입고 대기로 ↑</a>
+            </header>
+            <form class="receipt-history-filter" id="receiptHistoryFilter" method="GET" action="{{ url_for('materials.materials', _anchor='issueStatusCompletedPane') }}">
+                {% for key, value in issue_history.retained.items() %}
+                    <input type="hidden" name="{{ key }}" value="{{ value }}">
+                {% endfor %}
+                <label>자재·로트·메모
+                    <input type="search" id="receiptHistoryQuery" name="receipt_q" value="{{ issue_history.keyword }}" placeholder="쉼표로 구분 · 예: 필리핀, 내포">
+                </label>
+                <label>완료 시작일 <input type="date" name="receipt_from" value="{{ issue_history.start }}"></label>
+                <label>완료 종료일 <input type="date" name="receipt_to" value="{{ issue_history.end }}"></label>
+                <label class="receipt-history-check">
+                    <input type="checkbox" name="receipt_difference" value="1" {{ 'checked' if issue_history.difference }}>
+                    요청량과 실입고량이 다른 건
+                </label>
+                <div class="receipt-history-actions">
+                    <button type="submit" class="completed-search-submit">검색</button>
+                    <a class="completed-search-reset" href="{{ issue_history.reset }}">전체 보기</a>
                 </div>
-            </div>
-        {% if issue_completed_groups %}
-        <div class="issue-date-tabs">
-            {% for group in issue_completed_groups %}
-            <button type="button" class="issue-date-btn {% if loop.first %}active{% endif %} {% if loop.index0 >= 5 %}is-collapsed{% endif %}" id="issueCompletedDateBtn{{ loop.index0 }}" data-date="{{ group['date'] }}" onclick="switchIssueCompletedDate({{ loop.index0 }})">{{ group['date'] }} <span class="issue-status-count">{{ group['items']|length }}</span></button>
-            {% endfor %}
-            {% if issue_completed_groups|length > 5 %}
-            <div class="issue-date-picker">
-                <button type="button" class="issue-date-picker-btn" id="issueCompletedDatePickerBtn" onclick="toggleIssueCompletedCalendar()">캘린더 선택</button>
-                <div class="issue-date-calendar" id="issueCompletedDateCalendar" onclick="event.stopPropagation()">
-                    <div class="issue-date-calendar-head">
-                        <button type="button" class="issue-date-calendar-nav" onclick="moveIssueCompletedCalendar(-1)">‹</button>
-                        <div class="issue-date-calendar-title" id="issueCompletedCalendarTitle">-</div>
-                        <button type="button" class="issue-date-calendar-nav" onclick="moveIssueCompletedCalendar(1)">›</button>
+            </form>
+            {% if issue_history.error %}<p role="alert">{{ issue_history.error }}</p>{% endif %}
+            <p class="receipt-history-count">
+                {% if issue_history.focus_id %}연결된 완료 내역 · {% endif %}
+                검색 결과 <strong>{{ "{:,}".format(issue_history.count) }}건</strong>
+                <span>· 전체 {{ "{:,}".format(issue_history.total) }}건{% if issue_history.count %} · {{ issue_history.first }}–{{ issue_history.last }}번째{% endif %}</span>
+            </p>
+            {% if issue_requests_completed %}
+            <div class="receipt-history-list">
+                {% for r in issue_requests_completed %}
+                {% set first_receipt_row = (r.receipt_edit_rows[0] if r.receipt_edit_rows else None) %}
+                {% set delta = ((r.approved_quantity or 0) - (r.requested_quantity or 0))|round(2) %}
+                <article class="receipt-history-card" id="issueRequestRow{{ r.id }}" data-issue-request-row="1" data-req-id="{{ r.id }}">
+                    <div class="receipt-history-item">
+                        <div class="receipt-history-meta">
+                            <time>완료 {{ r.processed_at[:16] if r.processed_at else '–' }}</time>
+                            <span>{{ r.requester_workplace or '–' }}</span>
+                        </div>
+                        <h4>{{ r.material_name }} <span class="issue-code-badge">{{ r.material_code or '–' }}</span></h4>
                     </div>
-                    <div class="issue-date-calendar-weekdays">
-                        <div class="issue-date-calendar-weekday">일</div>
-                        <div class="issue-date-calendar-weekday">월</div>
-                        <div class="issue-date-calendar-weekday">화</div>
-                        <div class="issue-date-calendar-weekday">수</div>
-                        <div class="issue-date-calendar-weekday">목</div>
-                        <div class="issue-date-calendar-weekday">금</div>
-                        <div class="issue-date-calendar-weekday">토</div>
-                    </div>
-                    <div class="issue-date-calendar-grid" id="issueCompletedCalendarGrid"></div>
-                </div>
-            </div>
-            {% endif %}
-        </div>
-            {% for group in issue_completed_groups %}
-            <div id="issueCompletedDatePane{{ loop.index0 }}" class="issue-date-pane {% if loop.first %}active{% endif %}">
-                <div class="table-container">
-                    <table class="issue-status-table">
-                        <thead><tr><th>요청 정보</th><th>코드</th><th>자재명</th><th>요청수량</th><th>지급수량</th><th>완료일</th><th>비고</th>{% if not is_logistics %}<th>처리</th>{% endif %}</tr></thead>
-                        <tbody>
-                        {% for r in group['items'] %}
-                        {% set first_receipt_row = (r.receipt_edit_rows[0] if r.receipt_edit_rows else None) %}
-                        <tr id="issueRequestRow{{ r.id }}" data-issue-request-row="1" data-req-id="{{ r.id }}">
-                            <td class="issue-meta-cell">
-                                <div class="issue-date">{{ r.requested_at[:16] if r.requested_at else '-' }}</div>
-                                <div class="issue-subtext">{{ r.requester_workplace or '-' }}</div>
-                            </td>
-                            <td><span class="issue-code-badge">{{ r.material_code or '-' }}</span></td>
-                            <td class="issue-name-cell">{{ r.material_name }}</td>
-                            <td><span class="issue-qty-main">{{ "%.1f"|format(r.requested_quantity or 0) }} {{ r.unit or '' }}</span></td>
-                            <td>
-                                <span class="issue-qty-main">{{ "%.1f"|format(r.approved_quantity or 0) }} {{ r.unit or '' }}</span>
-                                <span class="issue-qty-sub">실입고</span>
+                    <dl class="receipt-history-qty">
+                        <div>
+                            <dt>요청량</dt>
+                            <dd>{{ '{:,.2f}'.format(r.requested_quantity or 0).rstrip('0').rstrip('.') }} {{ r.unit or '' }}</dd>
+                        </div>
+                        <div class="receipt-history-actual">
+                            <dt>실입고량</dt>
+                            <dd>{{ '{:,.2f}'.format(r.approved_quantity or 0).rstrip('0').rstrip('.') }} {{ r.unit or '' }}</dd>
+                        </div>
+                        {% if delta %}
+                        <div class="receipt-history-delta">
+                            <dt>차이</dt>
+                            <dd>{{ '{:+,.2f}'.format(delta).rstrip('0').rstrip('.') }} {{ r.unit or '' }}</dd>
+                        </div>
+                        {% endif %}
+                    </dl>
+                    <div class="receipt-history-card-footer">
+                        <details class="receipt-history-detail">
+                            <summary>로트·메모{% if r.receipt_edit_rows %} <span>{{ r.receipt_edit_rows|length }}개</span>{% endif %}</summary>
+                            <div class="receipt-history-detail-body">
+                                <p>요청 {{ r.requested_at[:16] if r.requested_at else '–' }}{% if r.receipt_updated_at %} · 수정 {{ r.receipt_updated_at[:16] }}{% endif %}</p>
                                 {% if r.receipt_updated and r.approved_quantity_changed %}
-                                <div class="issue-subtext" style="color:#2563eb;font-weight:700;">{{ "%.1f"|format(r.original_approved_quantity_display or 0) }} &gt; {{ "%.1f"|format(r.approved_quantity or 0) }}</div>
+                                <p>수정 전 실입고량 {{ r.original_approved_quantity_display }} {{ r.unit or '' }}</p>
                                 {% endif %}
-                            </td>
-                            <td class="issue-meta-cell">
-                                <div class="issue-date">{{ r.processed_at[:16] if r.processed_at else '-' }}</div>
-                                <div class="issue-subtext">{% if r.receipt_updated_at %}수정 {{ r.receipt_updated_at[:16] }}{% else %}처리 완료{% endif %}</div>
-                            </td>
-                            <td><span class="issue-note-box">{{ (r.process_note or r.note or '-')|e }}</span></td>
-                            {% if not is_logistics %}
-                            <td>
-                                <div class="issue-manage-stack">
-                                    <button
-                                        type="button"
-                                        class="btn btn-small js-open-receipt-complete"
-                                        style="background:#2563eb;"
-                                        {% if r.receipt_disposed_locked %}disabled title="폐기된 로트가 포함된 완료건은 수정할 수 없습니다."{% endif %}
-                                        data-mode="edit"
-                                        data-req-id="{{ r.id }}"
-                                        data-qty="{{ "%.2f"|format(r.approved_quantity or 0) }}"
-                                        data-unit="{{ r.unit or '' }}"
-                                        data-code="{{ r.material_code or '-' }}"
-                                        data-name="{{ r.material_name or '' }}"
-                                        data-process-note="{{ r.process_note or '' }}"
-                                        data-processed-at="{{ r.processed_at or '' }}"
-                                        data-receiving-date="{{ first_receipt_row.receiving_date if first_receipt_row else '' }}"
-                                        data-manufacture-date="{{ first_receipt_row.manufacture_date if first_receipt_row else '' }}"
-                                        data-expiry-date="{{ first_receipt_row.expiry_date if first_receipt_row else '' }}"
-                                        data-manufacture-unknown="{{ first_receipt_row.manufacture_date_unknown if first_receipt_row else 0 }}"
-                                        data-expiry-unknown="{{ first_receipt_row.expiry_date_unknown if first_receipt_row else 0 }}"
-                                        data-receipt-rows='{{ (r.receipt_edit_rows or [])|tojson|forceescape }}'>수정</button>
-                                    <form method="POST" action="/issue-requests/{{ r.id }}/cancel-complete" onsubmit="return confirm('해당 불출 완료건을 취소하고 재고를 롤백하시겠습니까?');">
-                                        <button type="submit" class="btn btn-small btn-danger" {% if r.receipt_disposed_locked %}disabled title="폐기된 로트가 포함된 완료건은 취소할 수 없습니다."{% endif %}>취소</button>
-                                    </form>
+                                {% for lot in r.receipt_edit_rows %}
+                                <div class="receipt-history-lot">
+                                    <strong>{{ lot.lot }}</strong> · {{ '{:,.2f}'.format(lot.quantity or 0).rstrip('0').rstrip('.') }} {{ r.unit or '' }}
+                                    {% if lot.is_disposed %} · 폐기됨{% endif %}
+                                    <p>입고일 {{ lot.receiving_date or '–' }} · 제조일 {{ lot.manufacture_date or ('없음' if lot.manufacture_date_unknown else '–') }} · 소비기한 {{ lot.expiry_date or ('없음' if lot.expiry_date_unknown else '–') }}</p>
                                 </div>
-                            </td>
-                            {% endif %}
-                        </tr>
-                        {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+                                {% else %}<p>연결된 로트 정보 없음</p>
+                                {% endfor %}
+                                {% if r.note %}<p>요청 메모 · {{ r.note }}</p>{% endif %}
+                                {% if r.process_note %}<p>처리 메모 · {{ r.process_note }}</p>{% endif %}
+                            </div>
+                        </details>
+                        {% if not is_logistics %}
+                        <div class="receipt-history-card-actions">
+                            <button
+                                type="button"
+                                class="receipt-history-edit js-open-receipt-complete"
+                                {% if r.receipt_disposed_locked %}disabled title="폐기된 로트가 포함된 완료건은 수정할 수 없습니다."{% endif %}
+                                data-mode="edit" data-requested="{{ r.requested_quantity }}"
+                                data-req-id="{{ r.id }}"
+                                data-qty="{{ "%.2f"|format(r.approved_quantity or 0) }}"
+                                data-unit="{{ r.unit or '' }}"
+                                data-code="{{ r.material_code or '-' }}"
+                                data-name="{{ r.material_name or '' }}"
+                                data-process-note="{{ r.process_note or '' }}"
+                                data-processed-at="{{ r.processed_at or '' }}"
+                                data-receiving-date="{{ first_receipt_row.receiving_date if first_receipt_row else '' }}"
+                                data-manufacture-date="{{ first_receipt_row.manufacture_date if first_receipt_row else '' }}"
+                                data-expiry-date="{{ first_receipt_row.expiry_date if first_receipt_row else '' }}"
+                                data-manufacture-unknown="{{ first_receipt_row.manufacture_date_unknown if first_receipt_row else 0 }}"
+                                data-expiry-unknown="{{ first_receipt_row.expiry_date_unknown if first_receipt_row else 0 }}"
+                                data-receipt-rows='{{ (r.receipt_edit_rows or [])|tojson|forceescape }}'>수정</button>
+                            <form method="POST" action="/issue-requests/{{ r.id }}/cancel-complete" onsubmit="return confirm('해당 불출 완료건을 취소하고 재고를 롤백하시겠습니까?');">
+                                <button type="submit" class="receipt-history-cancel" {% if r.receipt_disposed_locked %}disabled title="폐기된 로트가 포함된 완료건은 취소할 수 없습니다."{% endif %}>완료 취소</button>
+                            </form>
+                        </div>
+                        {% endif %}
+                    </div>
+                </article>
+                {% endfor %}
             </div>
-            {% endfor %}
-        {% else %}
-        <div class="table-container">
-            <table class="issue-status-table">
-                <tbody><tr><td colspan="{% if not is_logistics %}8{% else %}7{% endif %}" class="issue-empty">불출 완료 내역이 없습니다.</td></tr></tbody>
-            </table>
-        </div>
+            {% if issue_history.pages > 1 %}
+            <nav class="receipt-history-pages" aria-label="불출 완료 페이지">
+                {% if issue_history.prev %}<a href="{{ issue_history.prev }}">‹ 이전</a>{% endif %}
+                <span>{{ issue_history.page }} / {{ issue_history.pages }} 페이지</span>
+                {% if issue_history.next %}<a href="{{ issue_history.next }}">다음 ›</a>{% endif %}
+            </nav>
+            {% endif %}
+        {% elif not issue_history.error %}
+            <p class="issue-empty">검색 조건에 맞는 불출 완료 내역이 없습니다.</p>
         {% endif %}
         </div>
         </div>
@@ -2118,6 +562,7 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
 
     <div id="reqPaneExport" class="req-pane req-pane-export">
         {% if not is_logistics_role %}
+        {% if classic_requests %}
         <div class="issue-builder">
             <div class="request-builder-card">
                 <div class="request-builder-head">
@@ -2181,13 +626,17 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
                 </form>
             </div>
         </div>
+        {% else %}
+        {{ request_builder('export', '반출') }}
+        {% endif %}
         {% endif %}
         <div class="issue-status-tabs">
             <button type="button" class="issue-status-btn" id="exportStatusPendingBtn" onclick="switchExportStatusTab('pending')">반출 요청 중 <span class="issue-status-count">{{ export_requests_pending|length }}</span></button>
             <button type="button" class="issue-status-btn" id="exportStatusCompletedBtn" onclick="switchExportStatusTab('completed')">반출 완료 <span class="issue-status-count">{{ export_requests_completed|length }}</span></button>
-            <button type="button" class="completed-search-btn" onclick="openCompletedSearch('export', this)">⌕ 반출 완료 내역 검색</button>
+            <button type="button" class="completed-search-btn" onclick="openCompletedSearch(this)">⌕ 반출 완료 내역 검색</button>
         </div>
         <div id="exportStatusPendingPane" class="issue-status-pane">
+{% if not classic_requests and not is_logistics_role %}{{ pending('export', export_requests_pending) }}{% else %}
         <div class="issue-status-board">
             <div class="issue-status-head">
                 <div>
@@ -2296,6 +745,7 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
             </form>
         </div>
         </div>
+{% endif %}
         </div>
         <div id="exportStatusCompletedPane" class="issue-status-pane">
         <div class="issue-status-board">
@@ -2379,76 +829,76 @@ html[data-theme="dark"] .completed-search-result span{color:#bac9dc} html[data-t
 {% endif %}
 
 {% if can_manage_material_master %}
-<div id="addForm" class="card material-add-card">
-    <h2>부자재 추가</h2>
+<div id="addForm" class="card material-add-card mi mi-editor">
+    <div class="mi-panel-head"><h2>부자재 등록</h2><button type="button" onclick="closeAddForm()">닫기</button></div>
     <form method="POST" action="/materials/add">
         <div class="grid grid-3">
             <div class="form-group">
-                <label>자재 코드 (미입력 시 자동생성)</label>
-                <input type="text" name="code" placeholder="예: P01A018" class="material-add-code-input">
+                <label for="add-field-code">자재 코드 (미입력 시 자동생성)</label>
+                <input type="text" name="code" placeholder="예: P01A018" class="material-add-code-input" id="add-field-code">
             </div>
 
             <div class="form-group">
-                <label>분류 *</label>
-                <select name="category" required>
+                <label for="add-field-category">분류 *</label>
+                <select name="category" required id="add-field-category">
                     <option value="">선택</option>
                     {% for c in MAT_CATS %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
                 </select>
             </div>
 
             <div class="form-group">
-                <label>부자재명 *</label>
-                <input type="text" name="name" required>
+                <label for="add-field-name">부자재명 *</label>
+                <input type="text" name="name" required id="add-field-name">
             </div>
 
             <div class="form-group">
-                <label>단위 *</label>
-                <select name="unit">
+                <label for="add-field-unit">단위 *</label>
+                <select name="unit" id="add-field-unit">
                     <option>EA</option><option>kg</option><option>L</option>
                     <option>g</option><option>ml</option><option>박스</option><option>롤</option>
                 </select>
             </div>
 
             <div class="form-group">
-                <label>상위 단위</label>
-                <select name="upper_unit">
+                <label for="add-field-upper_unit">상위 단위</label>
+                <select name="upper_unit" id="add-field-upper_unit">
                     <option value="">없음</option>
                     {% for u in UPPER_UNITS %}<option value="{{ u }}">{{ u }}</option>{% endfor %}
                 </select>
             </div>
 
             <div class="form-group">
-                <label>상위 단위 환산값</label>
-                <input type="number" name="upper_unit_qty" step="0.01" min="0" placeholder="예: 18">
+                <label for="add-field-upper_unit_qty">상위 단위 환산값</label>
+                <input type="number" name="upper_unit_qty" step="0.01" min="0" placeholder="예: 18" id="add-field-upper_unit_qty">
             </div>
 
             <div class="form-group">
-                <label>공급업체</label>
-                <select name="supplier_id">
+                <label for="add-field-supplier_id">공급업체</label>
+                <select name="supplier_id" id="add-field-supplier_id">
                     <option value="">없음</option>
                     {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
                 </select>
             </div>
 
             <div class="form-group">
-                <label>현재 재고 (로트 합계 자동)</label>
-                <input type="number" name="current_stock" step="0.01" value="0" readonly class="material-add-readonly">
+                <label for="add-field-current_stock">현재 재고 (로트 합계 자동)</label>
+                <input type="number" name="current_stock" step="0.01" value="0" readonly class="material-add-readonly" id="add-field-current_stock">
             </div>
 
             <div class="form-group">
-                <label>최소 재고</label>
-                <input type="number" name="min_stock" step="0.01" value="0">
+                <label for="add-field-min_stock">최소 재고</label>
+                <input type="number" name="min_stock" step="0.01" value="0" id="add-field-min_stock">
             </div>
 
             <div class="form-group">
-                <label>규격 (선택)</label>
-                <input type="text" name="spec" placeholder="예: 100*200">
+                <label for="add-field-spec">규격 (선택)</label>
+                <input type="text" name="spec" placeholder="예: 100*200" id="add-field-spec">
             </div>
         </div>
 
         <div class="material-add-actions">
             <button type="button" class="btn btn-secondary btn-small" onclick="closeAddForm()">취소</button>
-            <button type="submit" class="btn btn-small">추가</button>
+            <button type="submit" class="btn btn-small mi-primary">등록</button>
         </div>
     </form>
 </div>
@@ -2667,27 +1117,26 @@ document.querySelectorAll('.js-open-edit').forEach((btn) => {
             toNum(btn.dataset.moq),
             btn.dataset.workplace || ''
         );
+        document.getElementById('edit_spec').value = btn.dataset.spec || '';
+        document.getElementById('edit_name').focus();
     });
 });
 </script>
 {% endif %}
 <script>
 const CAN_LOT_MANAGE = {{ 'true' if can_manage_lots else 'false' }};
-const MATERIAL_LOTS_BY_MATERIAL = {{ material_lots_by_material_json|safe }};
+const MATERIAL_LOTS_BY_MATERIAL = {{ material_lots_by_material|tojson }};
 let currentReqTab = {{ req_tab|tojson }};
 let currentIssueStatusTab = {{ issue_status_tab|tojson }};
 let currentExportStatusTab = {{ export_status_tab|tojson }};
-let currentIssueCompletedDateTab = 0;
 let currentExportCompletedDateTab = 0;
-const ISSUE_COMPLETED_DATES = {{ issue_completed_groups|map(attribute='date')|list|tojson }};
 const EXPORT_COMPLETED_DATES = {{ export_completed_groups|map(attribute='date')|list|tojson }};
-let issueCompletedCalendarMonth = null;
 let exportCompletedCalendarMonth = null;
 const ISSUE_MATERIAL_ROWS = {{ request_materials|tojson }};
 const EXPORT_MATERIAL_ROWS = {{ export_request_materials|tojson }};
-const ISSUE_BOM_MAP = {{ issue_bom_map_json|safe }};
-const EXPORT_BOM_MAP = {{ export_bom_map_json|safe }};
-const DASHBOARD_ISSUE_PREFILL = {{ dashboard_issue_prefill_json|safe }};
+const ISSUE_BOM_MAP = {{ issue_bom_map|tojson }};
+const EXPORT_BOM_MAP = {{ export_bom_map|tojson }};
+const DASHBOARD_ISSUE_PREFILL = {{ dashboard_issue_prefill|tojson }};
 let reqExpanded = false;
 let currentMaterialId = null;
 let currentDisposedReceiveLogs = [];
@@ -3238,8 +1687,10 @@ function handleReceiveFilterDateChange(){
     }
     applyReceiveLogFilter();
 }
+{% if classic_requests %}
 let ISSUE_MATERIAL_SOURCE = [];
 let EXPORT_MATERIAL_SOURCE = [];
+{% endif %}
 
 function openAddForm(){
     const form = document.getElementById('addForm');
@@ -3299,12 +1750,11 @@ function switchReqTab(tab){
 }
 
 
-let completedSearchKind = 'issue';
 let completedSearchOpener = null;
 let completedSearchTarget = null;
-function openCompletedSearch(kind, opener){
- completedSearchKind = kind; completedSearchOpener = opener; completedSearchTarget = null;
- document.getElementById('completedSearchTitle').textContent = (kind === 'issue' ? '불출' : '반출') + ' 완료 내역 검색';
+function openCompletedSearch(opener){
+ completedSearchOpener = opener; completedSearchTarget = null;
+ document.getElementById('completedSearchTitle').textContent = '반출 완료 내역 검색';
  document.getElementById('completedSearchModal').classList.add('open'); resetCompletedSearch(); document.getElementById('completedSearchKeyword').focus();
 }
 function closeCompletedSearch(event){
@@ -3331,17 +1781,17 @@ function renderCompletedSearch(){
   document.getElementById('completedSearchCount').textContent = '';
   const empty = document.createElement('div'); empty.className = 'completed-search-empty'; empty.textContent = '완료일 시작 날짜는 종료 날짜보다 늦을 수 없습니다.'; results.appendChild(empty); return;
  }
- const rows = document.querySelectorAll(`#${completedSearchKind}StatusCompletedPane tr[id]`); let count = 0;
+ const rows = document.querySelectorAll('#exportStatusCompletedPane tr[id]'); let count = 0;
  rows.forEach(row => {
   const cells = row.cells, date = cells[5].querySelector('.issue-date')?.textContent.trim() || '';
-  const searchable = Array.from(cells).slice(0, completedSearchKind === 'issue' ? 7 : 8).map(cell => cell.textContent.trim()).join(' ').toLocaleLowerCase();
+  const searchable = Array.from(cells).slice(0, 8).map(cell => cell.textContent.trim()).join(' ').toLocaleLowerCase();
   if(!terms.every(term => searchable.includes(term)) || (from && date.slice(0,10) < from) || (to && date.slice(0,10) > to) || ((from || to) && !/^\d{4}-\d{2}-\d{2}/.test(date))) return;
   count++; const button = document.createElement('button'); button.type = 'button'; button.className = 'completed-search-result';
   const title = document.createElement('strong'); title.textContent = `${cells[2].textContent.trim()}  ·  ${cells[1].textContent.trim()}`;
-  const detail = document.createElement('span'); detail.textContent = `완료 ${date}  ·  ${completedSearchKind === 'issue' ? '지급' : '반출'} ${cells[4].querySelector('.issue-qty-main')?.textContent.trim() || '-'}  ·  ${cells[0].querySelector('.issue-subtext')?.textContent.trim() || '-'}` + (completedSearchKind === 'export' ? `  ·  로트 ${cells[3].textContent.trim()}` : '');
+  const detail = document.createElement('span'); detail.textContent = `완료 ${date}  ·  반출 ${cells[4].querySelector('.issue-qty-main')?.textContent.trim() || '-'}  ·  ${cells[0].querySelector('.issue-subtext')?.textContent.trim() || '-'}` + `  ·  로트 ${cells[3].textContent.trim()}`;
   button.append(title, detail); button.addEventListener('click', () => {
    const index = Number(row.closest('.issue-date-pane').id.match(/(\d+)$/)[1]);
-   if(completedSearchKind === 'issue'){ switchIssueStatusTab('completed'); switchIssueCompletedDate(index); } else { switchExportStatusTab('completed'); switchExportCompletedDate(index); }
+   switchExportStatusTab('completed'); switchExportCompletedDate(index);
    completedSearchTarget = row;
    document.getElementById('completedSearchCount').textContent = '내역을 선택했습니다. 창을 닫으면 해당 내역으로 이동합니다.';
   }); results.appendChild(button);
@@ -3367,117 +1817,6 @@ function switchExportStatusTab(tab){
     });
 }
 
-function switchIssueCompletedDate(index){
-    currentIssueCompletedDateTab = index;
-    document.querySelectorAll('[id^="issueCompletedDatePane"]').forEach((pane, paneIndex) => {
-        pane.classList.toggle('active', paneIndex === currentIssueCompletedDateTab);
-    });
-    document.querySelectorAll('[id^="issueCompletedDateBtn"]').forEach((btn, btnIndex) => {
-        btn.classList.toggle('active', btnIndex === currentIssueCompletedDateTab);
-    });
-    const activeBtn = document.getElementById(`issueCompletedDateBtn${index}`);
-    if(activeBtn){
-        const selectedDate = activeBtn.dataset.date || '';
-        if(selectedDate){
-            const [year, month] = selectedDate.split('-').map((v) => Number(v || 0));
-            if(year && month){
-                issueCompletedCalendarMonth = new Date(year, month - 1, 1);
-            }
-        }
-        renderIssueCompletedCalendar();
-    }
-}
-
-function selectIssueCompletedDateByValue(value){
-    if(!value) return;
-    document.querySelectorAll('[id^="issueCompletedDateBtn"]').forEach((btn, btnIndex) => {
-        if((btn.dataset.date || '') === value){
-            switchIssueCompletedDate(btnIndex);
-        }
-    });
-}
-
-function ensureIssueCompletedCalendarMonth(){
-    if(issueCompletedCalendarMonth instanceof Date) return;
-    const seed = ISSUE_COMPLETED_DATES[0];
-    if(seed){
-        const [year, month] = seed.split('-').map((v) => Number(v || 0));
-        issueCompletedCalendarMonth = new Date(year, Math.max(0, month - 1), 1);
-        return;
-    }
-    const now = new Date();
-    issueCompletedCalendarMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-}
-
-function renderIssueCompletedCalendar(){
-    const calendar = document.getElementById('issueCompletedDateCalendar');
-    const title = document.getElementById('issueCompletedCalendarTitle');
-    const grid = document.getElementById('issueCompletedCalendarGrid');
-    if(!calendar || !title || !grid || !ISSUE_COMPLETED_DATES.length) return;
-    ensureIssueCompletedCalendarMonth();
-    const year = issueCompletedCalendarMonth.getFullYear();
-    const month = issueCompletedCalendarMonth.getMonth();
-    title.textContent = `${year}년 ${String(month + 1).padStart(2, '0')}월`;
-    const availableDates = new Set(ISSUE_COMPLETED_DATES);
-    const activeBtn = document.getElementById(`issueCompletedDateBtn${currentIssueCompletedDateTab}`);
-    const activeDate = activeBtn?.dataset.date || '';
-    const firstDay = new Date(year, month, 1);
-    const startWeekday = firstDay.getDay();
-    const lastDate = new Date(year, month + 1, 0).getDate();
-    grid.innerHTML = '';
-    for(let i = 0; i < startWeekday; i += 1){
-        const empty = document.createElement('div');
-        empty.className = 'issue-date-calendar-day other';
-        grid.appendChild(empty);
-    }
-    for(let day = 1; day <= lastDate; day += 1){
-        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'issue-date-calendar-day';
-        btn.textContent = String(day);
-        if(availableDates.has(dateStr)){
-            btn.classList.add('available');
-            if(dateStr === activeDate){
-                btn.classList.add('active');
-            }
-            btn.onclick = () => {
-                selectIssueCompletedDateByValue(dateStr);
-                closeIssueCompletedCalendar();
-            };
-        } else {
-            btn.disabled = true;
-        }
-        grid.appendChild(btn);
-    }
-}
-
-function toggleIssueCompletedCalendar(){
-    const calendar = document.getElementById('issueCompletedDateCalendar');
-    if(!calendar) return;
-    const willOpen = !calendar.classList.contains('open');
-    closeIssueCompletedCalendar();
-    if(willOpen){
-        renderIssueCompletedCalendar();
-        calendar.classList.add('open');
-    }
-}
-
-function closeIssueCompletedCalendar(){
-    const calendar = document.getElementById('issueCompletedDateCalendar');
-    if(calendar) calendar.classList.remove('open');
-}
-
-function moveIssueCompletedCalendar(offset){
-    ensureIssueCompletedCalendarMonth();
-    issueCompletedCalendarMonth = new Date(
-        issueCompletedCalendarMonth.getFullYear(),
-        issueCompletedCalendarMonth.getMonth() + offset,
-        1,
-    );
-    renderIssueCompletedCalendar();
-}
-
 function focusIssueRequestRowFromUrl(){
     if(!FOCUSED_ISSUE_REQUEST_ID) return;
     const targetRow = document.getElementById(`issueRequestRow${FOCUSED_ISSUE_REQUEST_ID}`);
@@ -3485,23 +1824,12 @@ function focusIssueRequestRowFromUrl(){
     setRequestPanelExpanded(true);
     switchReqTab('issue');
     switchIssueStatusTab('completed');
-    const pane = targetRow.closest('[id^="issueCompletedDatePane"]');
-    if(pane){
-        const paneIndexMatch = String(pane.id || '').match(/(\d+)$/);
-        if(paneIndexMatch){
-            switchIssueCompletedDate(Number(paneIndexMatch[1]));
-        }
-    }
     requestAnimationFrame(() => {
         targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
         targetRow.classList.add('issue-request-focus');
         window.setTimeout(() => targetRow.classList.remove('issue-request-focus'), 2600);
     });
-    try{
-        const url = new URL(window.location.href);
-        url.searchParams.delete('focus_req_id');
-        window.history.replaceState({}, '', url.toString());
-    }catch(_err){}
+
 }
 
 function focusExportRequestRowFromUrl(){
@@ -3650,6 +1978,7 @@ function moveExportCompletedCalendar(offset){
     renderExportCompletedCalendar();
 }
 
+{% if classic_requests %}
 function collectMaterialSource(selectEl){
     if(!selectEl) return [];
     return Array.from(selectEl.options).map((opt) => ({
@@ -3904,6 +2233,7 @@ function filterExportMaterials(){
     renderMaterialOptions(list, filtered, list.value);
 }
 
+{% endif %}
 function syncReceiptNoneState(kind){
     const isManufacture = kind === 'manufacture';
     const input = document.getElementById(isManufacture ? 'receiptManufactureDate' : 'receiptExpiryDate');
@@ -4278,10 +2608,6 @@ document.querySelectorAll('.js-open-export-complete').forEach((btn) => {
 });
 
 document.addEventListener('click', (event) => {
-    const issuePicker = document.getElementById('issueCompletedDatePickerBtn')?.closest('.issue-date-picker');
-    if(issuePicker && !issuePicker.contains(event.target)){
-        closeIssueCompletedCalendar();
-    }
     const exportPicker = document.getElementById('exportCompletedDatePickerBtn')?.closest('.issue-date-picker');
     if(exportPicker && !exportPicker.contains(event.target)){
         closeExportCompletedCalendar();
@@ -4309,6 +2635,7 @@ function formatLotWithoutMaterialCode(lotText, materialCode = ''){
     return rawLot;
 }
 
+{% if classic_requests %}
 function getPreferredExportLot(materialId, preferredLotId = '', desiredQty = 0){
     const lots = getMaterialLots(materialId);
     if(!lots.length){
@@ -4359,7 +2686,8 @@ function toggleExportReasonDetailForRow(row){
     if(!reasonEl || !detailEl) return;
     const reason = reasonEl.value || '';
     const needDetail = (reason === '불량' || reason === '기타');
-    detailEl.disabled = !needDetail;
+    // Keep one detail field per request, even for rows without a reason detail.
+    detailEl.readOnly = !needDetail;
     detailEl.required = needDetail;
     if(!needDetail) detailEl.value = '';
 }
@@ -4644,6 +2972,7 @@ function clearExportItems(){
     body.innerHTML = '<tr id="exportEmptyRow"><td colspan="8" style="text-align:center;color:#94a3b8;">추가된 반출 항목이 없습니다.</td></tr>';
 }
 
+{% endif %}
 let exportBulkCompleteMode = false;
 
 function getExportBulkCheckboxes(){
@@ -4729,25 +3058,36 @@ function submitSelectedExportCompletions(){
     });
 }
 
+document.getElementById('requestUiSwitch')?.addEventListener('click', function(){
+    if(document.querySelector('#requestCard input[name="material_id[]"]') &&
+       !confirm('화면을 전환하면 아직 등록하지 않은 요청 목록이 사라집니다. 전환할까요?')) return;
+    const url = new URL(location.href);
+    url.searchParams.set('request_ui', this.dataset.mode);
+    url.searchParams.set('req_tab', currentReqTab);
+    url.hash = 'requestCard';
+    location.assign(url);
+});
 switchReqTab(currentReqTab);
 switchIssueStatusTab(currentIssueStatusTab);
 switchExportStatusTab(currentExportStatusTab);
-switchIssueCompletedDate(currentIssueCompletedDateTab);
 switchExportCompletedDate(currentExportCompletedDateTab);
-let reqExpandedDefault = true;
+let reqExpandedDefault = false;
 try {
     const savedReqPanelState = localStorage.getItem(REQ_PANEL_STATE_KEY);
     if(savedReqPanelState !== null){
         reqExpandedDefault = savedReqPanelState === '1';
     }
 } catch (e) {}
-setRequestPanelExpanded(reqExpandedDefault);
+const requestParams = new URLSearchParams(location.search);
+setRequestPanelExpanded(reqExpandedDefault || ['req_tab','issue_status','export_status','focus_req_id','focus_export_req_id'].some(k=>requestParams.has(k)) || ['#requestCard','#issueStatusPendingBtn','#exportStatusPendingBtn'].includes(location.hash));
 const requestCard = document.getElementById('requestCard');
 const materialsListCard = document.getElementById('materialsListCard');
 const materialsFilterForm = document.getElementById('materialsFilterForm');
 const materialsFilterReset = document.getElementById('materialsFilterReset');
 if(requestCard && materialsListCard && materialsListCard.parentNode){
     materialsListCard.parentNode.insertBefore(requestCard, materialsListCard);
+    const registration = document.getElementById('addForm');
+    if(registration) materialsListCard.parentNode.insertBefore(registration, requestCard);
 }
 if(materialsFilterForm){
     materialsFilterForm.addEventListener('submit', saveMaterialsScrollPosition);
@@ -4758,13 +3098,14 @@ if(materialsFilterReset){
 const materialSearchKeyword = document.getElementById('materialSearchKeyword');
 if(materialSearchKeyword && materialsFilterForm){
     materialSearchKeyword.addEventListener('keydown', (event) => {
-        if(event.key === 'Enter'){
+        if(event.key === 'Enter' && !event.isComposing){
             event.preventDefault();
             saveMaterialsScrollPosition();
             materialsFilterForm.requestSubmit();
         }
     });
 }
+{% if classic_requests %}
 ISSUE_MATERIAL_SOURCE = mapMaterialRows(ISSUE_MATERIAL_ROWS);
 EXPORT_MATERIAL_SOURCE = mapMaterialRows(EXPORT_MATERIAL_ROWS);
 renderMaterialOptions(document.getElementById('issueMaterialList'), ISSUE_MATERIAL_SOURCE);
@@ -4851,6 +3192,7 @@ if(exportBulkForm){
         }
     });
 }
+{% endif %}
 getExportBulkCheckboxes().forEach((checkbox) => {
     checkbox.addEventListener('change', syncExportBulkSelectAllState);
 });
@@ -5078,6 +3420,7 @@ async function loadMaterialDetail(materialId){
     }
     const m = payload.material || {};
     currentMaterialCode = m.code || '';
+    document.getElementById('md_spec').textContent = m.spec || '–';
     document.getElementById('md_code').textContent = m.code || '-';
     document.getElementById('md_name').textContent = m.name || '-';
     document.getElementById('md_supplier').textContent = m.supplier_name || '-';
@@ -5100,6 +3443,7 @@ async function loadMaterialDetail(materialId){
     currentTraceLotId = '';
     currentTraceLotLabel = '';
     document.getElementById('materialDetailModal').style.display = 'flex';
+    document.querySelector('#materialDetailModal .material-modal-top button').focus();
     try{
         updateMaterialTraceFilterBanners();
         renderLotRows(payload.lots || []);
@@ -5176,5 +3520,12 @@ async function submitDeleteLot(lotId){
 document.getElementById('materialDetailModal').addEventListener('click',function(e){
     if(e.target===this) this.style.display='none';
 });
+{% if not classic_requests and not is_logistics_role %}
+const REQUEST_PRODUCTS = {issue: {{ issue_bom_products|tojson }}, export: {{ export_bom_products|tojson }}};
+{% endif %}
 </script>
+{% if not classic_requests and not is_logistics_role %}
+<script src="/static/material-requests.js?v=20261229c"></script>
+<script src="/static/material-completion.js"></script>
+{% endif %}
 {% endblock %}
