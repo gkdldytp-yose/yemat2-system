@@ -1,0 +1,84 @@
+{% set can_apply = user.is_admin and not integrated_readonly %}
+<section id="stocktake" aria-label="재고 조사">
+    <div class="ia-line">
+        <div class="ia-types">
+            {% for key,label in [('all','전체'),('raw','원초'),('material','부자재')] %}
+            <button data-kind="{{ key }}">{{ label }} <b></b></button>
+            {% endfor %}
+        </div>
+        <div class="ia-actions">
+            <button id="ia-print">A4 조사표</button>
+            {% if can_apply %}<button id="ia-export">엑셀 다운로드</button>{% endif %}
+        </div>
+    </div>
+    <div class="ia-filters">
+        <label>작업장<select id="ia-site">
+            <option value="all">전체 작업장</option>
+            {% for wp in (workplaces|list + ['공통','물류'] + (data|map(attribute='workplace')|list))|unique if wp %}<option>{{ wp }}</option>{% endfor %}
+        </select></label>
+        <label>분류<select id="ia-category"><option value="">전체 분류</option>
+            {% for cat in data|map(attribute='inv_category')|unique %}<option>{{ cat }}</option>{% endfor %}
+        </select></label>
+        <label>상품 BOM<select id="ia-product"><option value="">전체 상품</option>
+            {% for product in filter_products %}<option value="{{ product.id }}" data-site="{{ product.workplace }}">{{ product.name }} · {{ product.workplace }}</option>{% endfor %}
+        </select></label>
+        <label>검색 기준<select id="ia-field">
+            {% for key, label in [('all','통합 검색'),('code','코드'),('name','품명'),('lot','자호'),('date','입고일'),('category','분류'),('workplace','작업장')] %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select></label>
+        <label>키워드<input type="search" id="ia-search" placeholder="품명, 코드, 자호 등" autocomplete="off"></label>
+        <button id="ia-reset">필터 초기화</button>
+    </div>
+    <div id="ia-summary">
+        {% for key,label in [('all','조회 항목'),('empty','미입력'),('same','일치'),('plus','초과'),('minus','부족')] %}
+        <button data-state="{{ key }}">{{ label }} <b></b></button>
+        {% endfor %}
+    </div>
+    <div class="ia-line ia-bar">
+        <div><strong id="ia-progress"></strong><small id="ia-hint"></small></div>
+        {% if can_apply %}<div class="ia-actions">
+            <button id="ia-clear">입력 지우기</button>
+            <button id="ia-review" class="ia-primary" disabled>실재고 반영</button>
+        </div>{% endif %}
+    </div>
+    <div id="ia-message" role="status"></div>
+    <div class="ia-scroll">
+        <table id="inventoryAuditTable">
+            <thead><tr>
+            {% for key,label in [('workplace','작업장'),('category','분류'),('code','코드'),('name','품명'),('lot','자호'),('date','입고일'),('stock','현재고'),('actual','실재고'),('delta','차이')] %}
+                <th><button data-sort="{{ key }}">{{ label }}</button></th>
+            {% endfor %}
+            </tr></thead>
+            <tbody>
+            {% for r in data %}
+            <tr data-type="{{ r.inv_type }}" data-id="{{ r.inv_id }}" data-stock="{{ r.total_stock }}" data-products="{{ r.products|join(',') }}" data-unit="{{ r.unit or '' }}">
+                <td data-label="작업장">{{ r.workplace }}</td>
+                <td data-label="분류"><span>{{ r.inv_category }}</span></td>
+                <td data-label="코드">{{ r.code }}</td>
+                <td data-label="품명"><button class="ia-item">{{ r.item_name }}</button></td>
+                <td data-label="자호">{{ r.car_number or '–' }}</td>
+                <td data-label="입고일">{{ r.receiving_date or '–' }}</td>
+                <td data-label="현재고"></td>
+                <td data-label="실재고">
+                    {% if can_apply and r.workplace != '물류' %}
+                    <input type="text" inputmode="decimal" aria-label="{{ r.workplace }} {{ r.item_name }} {{ r.car_number or r.code }} {{ r.receiving_date or '' }} 실재고" placeholder="미입력" autocomplete="off">
+                    {% else %}조회 전용{% endif %}
+                </td>
+                <td data-label="차이">–</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <p id="ia-empty" hidden>조건에 맞는 재고가 없습니다.</p>
+    </div>
+    <dialog id="ia-confirm" aria-labelledby="ia-title">
+        <h3 id="ia-title">실재고 반영 전 확인</h3>
+        <p id="ia-warning"></p>
+        <div class="ia-scroll"><table>
+            <thead><tr><th>작업장</th><th>품명 / 코드</th><th>자호 / 입고일</th><th>현재고</th><th>실재고</th><th>차이</th></tr></thead>
+            <tbody></tbody>
+        </table></div>
+        <p id="ia-error" role="alert"></p>
+        <div class="ia-actions"><button id="ia-cancel">돌아가기</button><button class="ia-primary" id="ia-apply">반영 확정</button></div>
+    </dialog>
+</section>
+<script defer src="/static/inventory-audit.js"></script>

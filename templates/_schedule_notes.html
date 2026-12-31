@@ -1,0 +1,61 @@
+<dialog id="specialNoteModal" aria-labelledby="sn-heading">
+    <div class="sn-frame">
+        <div class="sn-top">
+            <div><small>{{ current_workplace }} · 생산 캘린더</small><h2 id="sn-heading">특이사항 등록</h2></div>
+            <button type="button" id="sn-close" aria-label="닫기">×</button>
+        </div>
+        <section id="sn-view" hidden>
+            <div class="sn-line"><span id="sn-badge"></span><strong id="sn-date"></strong></div>
+            <h3 id="sn-subject"></h3>
+            <div id="sn-text"></div>
+            <small id="sn-author"></small>
+        </section>
+        <form id="specialNoteForm">
+            <section class="sn-when">
+                <div class="sn-line"><strong>등록 날짜</strong>
+                    <div id="sn-modes"><button type="button" id="sn-single">하루</button><button type="button" id="sn-multi">여러 날짜</button></div>
+                </div>
+                <div class="sn-calendar">
+                    <div class="sn-line">
+                        <button type="button" id="sn-prev" aria-label="이전 달">‹</button>
+                        <input type="month" id="sn-month" aria-label="등록 월" min="0001-01" max="9998-12">
+                        <button type="button" id="sn-next" aria-label="다음 달">›</button>
+                    </div>
+                    <div class="sn-grid">{% for day in '일월화수목금토' %}<small>{{ day }}</small>{% endfor %}</div>
+                    <div class="sn-grid" id="sn-days"></div>
+                </div>
+                <div class="sn-line"><strong id="sn-count" aria-live="polite"></strong>
+                    <div><button type="button" id="sn-today">오늘</button> <button type="button" id="sn-clear">선택 해제</button></div>
+                </div>
+                <div id="sn-dates"></div>
+                <small id="sn-hint"></small>
+            </section>
+            <section class="sn-write">
+                <strong>분류 · 표시 색상</strong>
+                <div id="sn-colors" role="group" aria-label="분류 및 표시 색상"></div>
+                <label for="specialNoteTitle">제목 <small>필수</small></label>
+                <input type="text" id="specialNoteTitle" required autocomplete="off" placeholder="예) 2호선 포장기 점검">
+                <label for="specialNoteContent">내용 <small>선택</small></label>
+                <textarea id="specialNoteContent" placeholder="시간, 담당자, 작업 시 확인할 내용을 입력하세요."></textarea>
+                <small>캘린더 표시 예시</small>
+                <div id="sn-preview" class="pc-note"></div>
+            </section>
+        </form>
+        <div id="sn-bottom">
+            <span id="sn-error" role="alert"></span>
+            <div class="sn-line">
+                {% if can_manage_schedule %}
+                <button type="button" id="sn-delete">삭제</button>
+                <button type="button" id="sn-copy">다른 날짜에 복사</button>
+                <small id="sn-shortcut">Ctrl + Enter로 저장</small>
+                {% endif %}
+                <button type="button" id="sn-cancel">취소</button>
+                {% if can_manage_schedule %}
+                <button type="button" id="sn-edit" class="sn-primary">수정</button>
+                <button type="submit" id="specialNoteSubmitBtn" class="sn-primary" form="specialNoteForm">등록</button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</dialog>
+<div id="sn-toast" role="status" hidden></div>

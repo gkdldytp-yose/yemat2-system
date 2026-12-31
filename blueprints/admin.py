@@ -5,6 +5,7 @@ from pathlib import Path
 import sqlite3
 import io
 import json
+import math
 import re
 import zipfile
 from xml.sax.saxutils import escape as xml_escape
@@ -32,7 +33,10 @@ from core import (
     rollback_db,
     reconcile_material_receipts,
 )
-from blueprints.production import _delete_production_record, _get_auto_holiday_name, _get_holiday_caption
+from blueprints.production import (
+    _delete_production_record, _get_auto_holiday_name, _get_holiday_caption,
+    _production_events,
+)
 
 bp = Blueprint('admin', __name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -3186,11 +3190,12 @@ def _query_inventory_audit_rows(
                 '\uc6d0\ucd08' as inv_category,
                 COALESCE(NULLIF(TRIM(rm.code), ''), printf('RM%05d', rm.id)) as code,
                 rm.name as item_name,
-                rm.car_number as car_number,
+                COALESCE(NULLIF(TRIM(rm.ja_ho), ''), rm.car_number) as car_number,
+                '속' as unit,
                 rm.receiving_date as receiving_date,
-                COALESCE(rm.current_stock, 0) as workplace_stock,
+                CAST(COALESCE(rm.current_stock, 0) AS REAL) as workplace_stock,
                 0 as logistics_stock,
-                COALESCE(rm.current_stock, 0) as total_stock,
+                CAST(COALESCE(rm.current_stock, 0) AS REAL) as total_stock,
                 0 as type_order,
                 0 as cat_order
             FROM raw_materials rm
@@ -3205,6 +3210,7 @@ def _query_inventory_audit_rows(
                 COALESCE(NULLIF(TRIM(m.code), ''), printf('M%05d', m.id)) as code,
                 m.name as item_name,
                 '' as car_number,
+                m.unit as unit,
                 '' as receiving_date,
                 COALESCE(wp_stock.qty, 0) as workplace_stock,
                 0 as logistics_stock,
@@ -3231,7 +3237,6 @@ def _query_inventory_audit_rows(
                 JOIN inv_locations l ON l.id = b.location_id
                 WHERE COALESCE(ml.is_disposed, 0) = 0
                   AND COALESCE(l.loc_type, '') = 'WORKPLACE'
-                  AND COALESCE(b.qty, 0) > 0
                 GROUP BY ml.material_id, COALESCE(l.name, l.workplace_code)
             ) wp_stock
                 ON wp_stock.material_id = m.id
@@ -3246,6 +3251,7 @@ def _query_inventory_audit_rows(
                 COALESCE(NULLIF(TRIM(m.code), ''), printf('M%05d', m.id)) as code,
                 m.name as item_name,
                 '' as car_number,
+                m.unit as unit,
                 '' as receiving_date,
                 0 as workplace_stock,
                 COALESCE(log_stock.qty, 0) as logistics_stock,
@@ -3270,7 +3276,6 @@ def _query_inventory_audit_rows(
                 JOIN material_lots ml ON ml.id = b.material_lot_id
                 JOIN inv_locations l ON l.id = b.location_id
                 WHERE COALESCE(ml.is_disposed, 0) = 0
-                  AND COALESCE(b.qty, 0) > 0
                   AND (
                         COALESCE(l.name, '') = '물류창고'
                      OR COALESCE(l.workplace_code, '') IN ('WH', ?)
@@ -3287,6 +3292,44 @@ def _query_inventory_audit_rows(
     )
     return cursor.fetchall()
 
+
+
+def _inventory_sheet(cursor):
+    rows = _query_inventory_audit_rows(cursor, []) + _query_inventory_audit_rows(cursor, [LOGISTICS_WORKPLACE])
+    products = {}
+    for item in cursor.execute('''
+        SELECT b.product_id, b.material_id, COALESCE(NULLIF(TRIM(r.code), ''), printf('RM%05d', r.id)) AS code
+        FROM bom b LEFT JOIN raw_materials r ON r.id = b.raw_material_id
+        WHERE b.material_id IS NOT NULL OR r.id IS NOT NULL
+    '''):
+        key = item['material_id'] if item['material_id'] is not None else item['code']
+        products.setdefault(key, set()).add(item['product_id'])
+    return [dict(row, products=sorted(products.get(row['inv_id'] if row['inv_type']=='material' else row['code'], ())))
+            for row in rows]
+
+
+def _audit_key(row):
+    return row['inv_type'], row['inv_id'], row['workplace']
+
+
+def _validate_audit_counts(cursor, rows):
+    available = {_audit_key(r): r for r in _query_inventory_audit_rows(cursor, [])}
+    seen = set()
+    for index, row in enumerate(rows, 1):
+        try:
+            key = _audit_key(row)
+            stock = float(row['current_stock'])
+            actual = float(row['actual_stock'])
+            item = available.get(key)
+        except (TypeError, ValueError, KeyError, OverflowError):
+            raise ValueError(f'{index}번째 입력의 품목과 수량을 확인해 주세요.')
+        if not math.isfinite(actual) or not 0 <= actual <= 2**53-1 or isinstance(row['actual_stock'], bool):
+            raise ValueError(f'{index}번째 실재고에 0 이상의 숫자를 입력해 주세요.')
+        if key in seen:
+            raise ValueError(f'{index}번째 품목이 중복되었습니다.')
+        seen.add(key)
+        if not item or not math.isclose(stock, item['total_stock'], rel_tol=0, abs_tol=1e-9):
+            raise ValueError(f'{index}번째 품목의 재고가 변경되었습니다. 새로고침 후 다시 확인해 주세요.')
 
 
 def _create_db_backup(keep_count, backup_kind='manual'):
@@ -3661,6 +3704,75 @@ def _query_integrated_stats(cursor, wp_filter, period, anchor_raw):
     }
 
 
+def _integrated_month(cursor, requested_month, today):
+    try:
+        anchor = datetime.strptime((requested_month or '').strip(), '%Y-%m').date()
+    except ValueError:
+        anchor = today
+    month_start = anchor.replace(day=1)
+    month_end = anchor.replace(day=calendar.monthrange(anchor.year, anchor.month)[1])
+    bounds = (month_start.isoformat(), month_end.isoformat())
+    events, workplaces = _production_events(cursor, bounds)
+    notes = [dict(row) for row in cursor.execute('''
+        SELECT workplace, note_date AS date, title, content FROM schedule_special_notes
+        WHERE note_date BETWEEN ? AND ? ORDER BY note_date, workplace, id
+    ''', bounds)]
+    for note in notes:
+        note['workplace'] = (note['workplace'] or '').strip() or '미지정'
+        if note['workplace'] not in workplaces:
+            workplaces.append(note['workplace'])
+
+    cursor.execute(
+        '''
+        SELECT date, type, overtime_hours, note
+        FROM work_days
+        WHERE date BETWEEN ? AND ?
+        ''',
+        (month_start.isoformat(), month_end.isoformat()),
+    )
+    registered_work_days = {
+        str(row['date']): dict(row)
+        for row in cursor.fetchall()
+    }
+    calendar_work_days = {}
+    for day_number in range(1, month_end.day + 1):
+        work_date = month_start.replace(day=day_number)
+        date_key = work_date.isoformat()
+        work_day = registered_work_days.get(date_key)
+        # 생산 캘린더와 동일하게 등록값이 없을 때 주말·법정공휴일을 휴무로 표시한다.
+        if work_day is None and _get_auto_holiday_name(work_date):
+            work_day = {'type': 'holiday', 'overtime_hours': 0, 'note': ''}
+        if not work_day or work_day.get('type') not in {'holiday', 'overtime', 'extra'}:
+            continue
+
+        work_type = work_day['type']
+        try:
+            overtime_hours = float(work_day.get('overtime_hours') or 0)
+        except (TypeError, ValueError):
+            overtime_hours = 0
+        if work_type == 'holiday':
+            label = '휴무'
+        elif work_type == 'overtime':
+            hours_text = f'{int(overtime_hours)}' if overtime_hours.is_integer() else f'{overtime_hours:g}'
+            label = f'잔업({hours_text}h)' if overtime_hours > 0 else '잔업'
+        else:
+            label = '특근'
+        calendar_work_days[date_key] = {
+            'type': work_type,
+            'label': label,
+            'holiday_caption': _get_holiday_caption(work_date, work_type),
+            'note': str(work_day.get('note') or '').strip(),
+        }
+
+    return {
+        'month': month_start.isoformat()[:7], 'today': today.isoformat(),
+        'prev': (month_start - timedelta(days=1)).isoformat()[:7] if month_start.year > 1 or month_start.month > 1 else '',
+        'next': (month_end + timedelta(days=1)).isoformat()[:7] if month_end.year < 9999 or month_end.month < 12 else '',
+        'days': list(calendar.Calendar(6).itermonthdays(anchor.year, anchor.month)),
+        'work': calendar_work_days, 'workplaces': workplaces, 'events': events, 'notes': notes,
+    }
+
+
 @bp.route('/integrated-management')
 @login_required
 def integrated_management():
@@ -3673,8 +3785,6 @@ def integrated_management():
     tab = (request.args.get('tab') or 'integrated_calendar').strip() or 'integrated_calendar'
     if tab == 'requirements_calculator':
         return redirect(url_for('admin.integrated_management', tab='integrated_calendar'))
-    # 통합 캘린더는 전체보기만 제공한다.
-    calendar_view = 'combined'
     if tab == 'stats':
         return redirect('/production-statistics?persist=1')
     is_hidden_audit_allowed = bool(session['user'].get('is_admin')) and ((session['user'].get('username') or '').strip().lower() == 'admin') and hidden_audit
@@ -3791,175 +3901,7 @@ def integrated_management():
             )
         filter_products = [dict(row) for row in cursor.fetchall()]
     if tab == 'integrated_calendar':
-        requested_month = (request.args.get('calendar_month') or '').strip()
-        try:
-            calendar_anchor = datetime.strptime(requested_month, '%Y-%m').date() if requested_month else now_local().date()
-        except ValueError:
-            calendar_anchor = now_local().date()
-        month_start = calendar_anchor.replace(day=1)
-        month_end = month_start.replace(day=calendar.monthrange(month_start.year, month_start.month)[1])
-        cursor.execute(
-            '''
-            SELECT
-                ps.id AS schedule_id,
-                ps.scheduled_date AS scheduled_date,
-                COALESCE(NULLIF(TRIM(ps.workplace), ''), NULLIF(TRIM(p.workplace), ''), '미지정') AS workplace,
-                COALESCE(NULLIF(TRIM(p.name), ''), '미등록 상품') AS product_name,
-                COALESCE(NULLIF(TRIM(p.category), ''), '기타') AS product_category,
-                ps.production_id AS production_id,
-                COALESCE(ps.planned_boxes, 0) AS planned_boxes,
-                pr.actual_boxes AS actual_boxes,
-                COALESCE(pr.status, ps.status, '') AS status
-            FROM production_schedules ps
-            LEFT JOIN products p ON p.id = ps.product_id
-            LEFT JOIN productions pr ON pr.id = ps.production_id
-            WHERE ps.scheduled_date BETWEEN ? AND ?
-            ORDER BY workplace, ps.scheduled_date, ps.id
-            ''',
-            (month_start.isoformat(), month_end.isoformat()),
-        )
-        schedule_rows = cursor.fetchall()
-        calendar_events = defaultdict(list)
-        cursor.execute(
-            '''
-            SELECT date, type, overtime_hours, note
-            FROM work_days
-            WHERE date BETWEEN ? AND ?
-            ''',
-            (month_start.isoformat(), month_end.isoformat()),
-        )
-        registered_work_days = {
-            str(row['date']): dict(row)
-            for row in cursor.fetchall()
-        }
-        calendar_work_days = {}
-        for day_number in range(1, month_end.day + 1):
-            work_date = month_start.replace(day=day_number)
-            date_key = work_date.isoformat()
-            work_day = registered_work_days.get(date_key)
-            # 생산 캘린더와 동일하게 등록값이 없을 때 주말·법정공휴일을 휴무로 표시한다.
-            if work_day is None and _get_auto_holiday_name(work_date):
-                work_day = {'type': 'holiday', 'overtime_hours': 0, 'note': ''}
-            if not work_day or work_day.get('type') not in {'holiday', 'overtime', 'extra'}:
-                continue
-
-            work_type = work_day['type']
-            try:
-                overtime_hours = float(work_day.get('overtime_hours') or 0)
-            except (TypeError, ValueError):
-                overtime_hours = 0
-            if work_type == 'holiday':
-                label = '휴무'
-            elif work_type == 'overtime':
-                hours_text = f'{int(overtime_hours)}' if overtime_hours.is_integer() else f'{overtime_hours:g}'
-                label = f'잔업({hours_text}h)' if overtime_hours > 0 else '잔업'
-            else:
-                label = '특근'
-            calendar_work_days[date_key] = {
-                'type': work_type,
-                'label': label,
-                'holiday_caption': _get_holiday_caption(work_date, work_type),
-                'note': str(work_day.get('note') or '').strip(),
-            }
-
-        def _format_calendar_box_quantity(value):
-            quantity = float(value or 0)
-            return f'{quantity:,.0f}' if quantity.is_integer() else f'{quantity:,.1f}'
-
-        def _calendar_category_meta(category, product_name):
-            # 상품명에 포함된 단어가 아닌 상품관리의 카테고리 값만 사용한다.
-            text = str(category or '').replace(' ', '')
-            if text == '유기':
-                return 'organic', '유기'
-            if text == '무트레이':
-                return 'mutrae', '무트레이'
-            category_map = (
-                ('식탁', 'table', '식탁'), ('김밥', 'kimbap', '김밥'), ('도시락', 'lunch', '도시락'),
-                ('전장', 'whole', '전장'), ('세트', 'set', '세트'), ('생김', 'raw', '생김'), ('자반', 'seasoned', '자반'),
-            )
-            for keyword, key, label in category_map:
-                if keyword in text:
-                    return key, label
-            return 'other', str(category or '기타').strip() or '기타'
-
-        for raw_row in schedule_rows:
-            row = dict(raw_row)
-            workplace_name = str(row.get('workplace') or '미지정').strip() or '미지정'
-            date_key = str(row.get('scheduled_date') or '').strip()
-            if not date_key:
-                continue
-            production_id = int(row.get('production_id') or 0)
-            status = str(row.get('status') or '').strip()
-            is_completed = '완료' in status
-            box_quantity = row.get('actual_boxes') if is_completed else row.get('planned_boxes')
-            category_key, category_label = _calendar_category_meta(row.get('product_category'), row.get('product_name'))
-            calendar_events[workplace_name].append({
-                'date': date_key,
-                'name': str(row.get('product_name') or '미등록 상품').strip() or '미등록 상품',
-                'workplace': workplace_name,
-                'category_key': category_key,
-                'category_label': category_label,
-                'detail_url': f'/production/{production_id}' if production_id > 0 else f'/schedules/{date_key}',
-                'is_completed': is_completed,
-                'box_quantity': _format_calendar_box_quantity(box_quantity),
-                'box_quantity_value': float(box_quantity or 0),
-                'box_quantity_label': '실제' if is_completed else '계획',
-            })
-        # 같은 작업장·생산일 안에서는 상품관리 카테고리 순으로 묶어 표시한다.
-        calendar_category_order = {
-            'table': 0, 'kimbap': 1, 'lunch': 2, 'whole': 3,
-            'set': 4, 'raw': 5, 'organic': 6, 'mutrae': 7, 'seasoned': 8, 'other': 99,
-        }
-        for workplace_events in calendar_events.values():
-            workplace_events.sort(
-                key=lambda event: (
-                    event['date'],
-                    calendar_category_order.get(event['category_key'], 99),
-                    event['name'],
-                )
-            )
-        workplace_names = list(WORKPLACES)
-        for workplace_name in sorted(calendar_events):
-            if workplace_name not in workplace_names:
-                workplace_names.append(workplace_name)
-        first_weekday, days_in_month = calendar.monthrange(month_start.year, month_start.month)
-        calendar_days = [None] * ((first_weekday + 1) % 7)
-        calendar_days.extend(range(1, days_in_month + 1))
-        while len(calendar_days) % 7:
-            calendar_days.append(None)
-        has_sunday_production = any(
-            datetime.strptime(event['date'], '%Y-%m-%d').weekday() == 6
-            for workplace_events in calendar_events.values()
-            for event in workplace_events
-        )
-        integrated_calendar = {
-            'month_label': f'{month_start.year}년 {month_start.month}월',
-            'month_value': month_start.strftime('%Y-%m'),
-            'prev_month': (month_start - timedelta(days=1)).strftime('%Y-%m'),
-            'next_month': (month_end + timedelta(days=1)).strftime('%Y-%m'),
-            'view': calendar_view,
-            'has_sunday_production': has_sunday_production,
-            'work_days': calendar_work_days,
-            'weeks': [calendar_days[index:index + 7] for index in range(0, len(calendar_days), 7)],
-            'workplaces': [
-                {
-                    'name': workplace_name,
-                    'events': calendar_events.get(workplace_name, []),
-                    'count': len(calendar_events.get(workplace_name, [])),
-                    'badge_tone': index % 6,
-                }
-                for index, workplace_name in enumerate(workplace_names)
-            ],
-            'combined_events': sorted(
-                [event for events in calendar_events.values() for event in events],
-                key=lambda event: (
-                    event['date'],
-                    event['workplace'],
-                    calendar_category_order.get(event['category_key'], 99),
-                    event['name'],
-                ),
-            ),
-        }
+        integrated_calendar = _integrated_month(cursor, request.args.get('calendar_month'), now_local().date())
         data = []
     elif tab == 'products':
         # ?????獄쏅챶留????????곗뒩筌? ????⑥ル????
@@ -4256,16 +4198,7 @@ def integrated_management():
         )
 
     elif tab == 'inventory_audit':
-        # 월말 재고 조사용 작업장별 상세 리스트 (현재고 0 초과만)
-        data = _query_inventory_audit_rows(
-            cursor,
-            selected_inventory_wps,
-            inventory_type,
-            inventory_search_field,
-            inventory_category,
-            inventory_product_id,
-            inventory_q,
-        )
+        data = _inventory_sheet(cursor)
 
     elif tab == 'audit_logs':
         data = _query_integrated_audit_logs(
@@ -4469,7 +4402,7 @@ def integrated_meeting_eval_save_prices():
     return jsonify({'ok': True})
 
 
-@bp.route('/integrated-management/inventory-audit/export')
+@bp.route('/integrated-management/inventory-audit/export', methods=['GET', 'POST'])
 @admin_required
 def integrated_inventory_audit_export():
     inventory_type = (request.args.get('inventory_type') or 'all').strip() or 'all'
@@ -4484,21 +4417,32 @@ def integrated_inventory_audit_export():
     if inventory_wp != 'all':
         selected_inventory_wps = [inventory_wp]
 
-    conn_context = db_connection()
-    conn = conn_context.__enter__()
-    cursor = conn.cursor()
-    try:
-        rows = _query_inventory_audit_rows(
-            cursor,
-            selected_inventory_wps,
-            inventory_type,
-            inventory_search_field,
-            inventory_category,
-            inventory_product_id,
-            inventory_q,
-        )
-    finally:
-        conn_context.__exit__(None, None, None)
+    counts = {}
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        if request.method == 'POST':
+            selection = request.get_json(silent=True)
+            if not isinstance(selection, list) or not selection:
+                return jsonify(message='출력할 항목이 없습니다.'), 400
+            available = {_audit_key(r): r for r in _inventory_sheet(cursor)}
+            rows = []
+            try:
+                for entry in selection:
+                    key = _audit_key(entry)
+                    row = available[key]
+                    if not math.isclose(float(entry['current_stock']), row['total_stock'], rel_tol=0, abs_tol=1e-9):
+                        raise ValueError
+                    if entry.get('actual_stock') is not None:
+                        value = float(entry['actual_stock'])
+                        if not math.isfinite(value) or value < 0:
+                            raise ValueError
+                        counts[key] = value
+                    rows.append(row)
+            except (TypeError, KeyError, OverflowError, ValueError):
+                return jsonify(message='재고가 변경되었거나 수량이 잘못되었습니다. 목록을 확인해 주세요.'), 409
+        else:
+            rows = _query_inventory_audit_rows(cursor, selected_inventory_wps, inventory_type,
+                                               inventory_search_field, inventory_category, inventory_product_id, inventory_q)
 
     now_token = datetime.now().strftime('%Y%m%d_%H%M%S')
     scope_parts = [inventory_type]
@@ -4515,7 +4459,7 @@ def integrated_inventory_audit_export():
     workbook = Workbook()
     worksheet = workbook.active
     worksheet.title = '재고조사'
-    headers = ['작업장', '카테고리', '코드', '품명', '자호', '입고일', '작업장 재고', '총재고', '실재고(작업장)']
+    headers = ['작업장', '카테고리', '코드', '품명', '자호', '입고일', '단위', '현재고', '실재고', '차이']
     last_column = len(headers)
     title_fill = PatternFill('solid', fgColor='1F4E78')
     header_fill = PatternFill('solid', fgColor='D9EAF7')
@@ -4556,6 +4500,7 @@ def integrated_inventory_audit_export():
     worksheet.row_dimensions[header_row].height = 23
 
     for row_index, row in enumerate(rows, start=header_row + 1):
+        actual = counts.get(_audit_key(row))
         values = [
             row['workplace'] or '',
             row['inv_category'] or '',
@@ -4563,29 +4508,30 @@ def integrated_inventory_audit_export():
             row['item_name'] or '',
             row['car_number'] or '',
             row['receiving_date'] or '',
-            float(row['workplace_stock'] or 0),
-            float(row['total_stock'] or 0),
-            '',
+            row['unit'] or '',
+            row['total_stock'], actual, round(actual - row['total_stock'], 9) if actual is not None else None,
         ]
         for column_index, value in enumerate(values, start=1):
             cell = worksheet.cell(row_index, column_index, value)
+            if isinstance(value, str):
+                cell.data_type = 's'
             cell.border = thin_border
             cell.alignment = Alignment(
-                horizontal='right' if column_index in (7, 8, 9) else ('center' if column_index in (2, 3, 5, 6) else 'left'),
+                horizontal='right' if column_index in (8, 9, 10) else ('center' if column_index in (2, 3, 5, 6) else 'left'),
                 vertical='center',
             )
             if row_index % 2:
                 cell.fill = alternate_fill
-            if column_index in (7, 8):
-                cell.number_format = '#,##0.0'
+            if column_index in (8, 9, 10):
+                cell.number_format = '#,##0.0#####'
             if column_index == 9:
                 cell.fill = audit_fill
         worksheet.row_dimensions[row_index].height = 21
 
-    for column, width in {'A': 22, 'B': 13, 'C': 18, 'D': 34, 'E': 15, 'F': 15, 'G': 16, 'H': 16, 'I': 20}.items():
+    for column, width in {'A': 22, 'B': 13, 'C': 18, 'D': 34, 'E': 15, 'F': 15, 'G': 16, 'H': 16, 'I': 16, 'J': 16}.items():
         worksheet.column_dimensions[column].width = width
     worksheet.freeze_panes = 'A5'
-    worksheet.auto_filter.ref = f"A{header_row}:I{max(header_row, header_row + len(rows))}"
+    worksheet.auto_filter.ref = f"A{header_row}:J{max(header_row, header_row + len(rows))}"
     worksheet.sheet_view.showGridLines = False
 
     output = io.BytesIO()
@@ -4603,12 +4549,11 @@ def integrated_inventory_audit_export():
 @admin_required
 def integrated_inventory_audit_apply():
     payload = request.get_json(silent=True) or {}
-    rows = payload.get('rows') or []
+    rows = payload.get('rows') if isinstance(payload, dict) else None
     if not isinstance(rows, list) or not rows:
-        return jsonify({'ok': False, 'message': 'No inventory rows provided.'}), 400
+        return jsonify({'ok': False, 'message': '반영할 품목을 선택해 주세요.'}), 400
 
     conn = get_db()
-    begin_db_transaction(conn)
     cursor = conn.cursor()
     applied = []
     failed = []
@@ -4618,95 +4563,27 @@ def integrated_inventory_audit_apply():
     try:
         begin_db_transaction(conn, mode='IMMEDIATE')
 
+        _validate_audit_counts(cursor, rows)
         for idx, row in enumerate(rows):
-            if not isinstance(row, dict):
-                failed.append({'index': idx, 'message': 'Invalid row payload.'})
-                continue
-
-            inv_type = (row.get('inv_type') or '').strip()
-            inv_id_raw = row.get('inv_id')
-            actual_stock_raw = row.get('actual_stock')
-
-            try:
-                inv_id = int(inv_id_raw)
-            except (TypeError, ValueError):
-                failed.append({'index': idx, 'message': 'Invalid inventory id.'})
-                continue
-
-            try:
-                actual_stock = float(actual_stock_raw)
-            except (TypeError, ValueError):
-                failed.append({'index': idx, 'message': 'Invalid actual stock.'})
-                continue
-
-            if actual_stock < 0:
-                failed.append({'index': idx, 'message': 'Actual stock must be >= 0.'})
-                continue
-
+            inv_type, inv_id, workplace = _audit_key(row)
+            actual_stock = float(row['actual_stock'])
             if inv_type == 'raw_material':
-                cursor.execute(
-                    '''
-                    SELECT id, workplace, COALESCE(NULLIF(TRIM(code), ''), printf('RM%05d', id)) as code
-                    FROM raw_materials
-                    WHERE id = ?
-                    ''',
-                    (inv_id,),
-                )
-                base = cursor.fetchone()
-                if not base:
-                    failed.append({'index': idx, 'inv_id': inv_id, 'message': 'Raw material lot not found.'})
-                    continue
-
-                code = base['code']
-                workplace = base['workplace'] or ''
-
-                cursor.execute(
-                    '''
-                    SELECT COALESCE(SUM(COALESCE(current_stock, 0)), 0) as total_stock
-                    FROM raw_materials
-                    WHERE COALESCE(NULLIF(TRIM(code), ''), printf('RM%05d', id)) = ?
-                      AND COALESCE(workplace, '') = ?
-                    ''',
-                    (code, workplace),
-                )
-                sum_row = cursor.fetchone()
-                current_total = float((sum_row['total_stock'] if sum_row else 0) or 0)
+                target = cursor.execute('''
+                    SELECT id, COALESCE(NULLIF(TRIM(code), ''), printf('RM%05d', id)) AS code, current_stock
+                    FROM raw_materials WHERE id = ? AND workplace = ?
+                ''', (inv_id, workplace)).fetchone()
+                code = target['code']
+                current_total = float(target['current_stock'])
                 delta = actual_stock - current_total
                 if abs(delta) < 1e-9:
                     continue
-
-                cursor.execute(
-                    '''
-                    SELECT id, COALESCE(current_stock, 0) as current_stock
-                    FROM raw_materials
-                    WHERE COALESCE(NULLIF(TRIM(code), ''), printf('RM%05d', id)) = ?
-                      AND COALESCE(workplace, '') = ?
-                    ORDER BY
-                        CASE WHEN receiving_date IS NULL OR TRIM(receiving_date) = '' THEN 1 ELSE 0 END,
-                        receiving_date ASC,
-                        id ASC
-                    LIMIT 1
-                    ''',
-                    (code, workplace),
-                )
-                target = cursor.fetchone()
-                if not target:
-                    failed.append({'index': idx, 'inv_id': inv_id, 'message': 'No target lot found for raw material.'})
-                    continue
-
-                next_stock = float(target['current_stock'] or 0) + delta
-                if next_stock < -1e-9:
-                    failed.append({'index': idx, 'inv_id': inv_id, 'message': 'Adjustment exceeds oldest raw lot stock.'})
-                    continue
-
-                safe_stock = max(next_stock, 0)
                 cursor.execute(
                     '''
                     UPDATE raw_materials
-                    SET current_stock = ?, total_stock = total_stock + ?
+                    SET current_stock = ?, total_stock = COALESCE(total_stock, 0) + ?
                     WHERE id = ?
                     ''',
-                    (safe_stock, delta, target['id']),
+                    (actual_stock, delta, target['id']),
                 )
                 cursor.execute(
                     '''
@@ -4746,7 +4623,6 @@ def integrated_inventory_audit_apply():
                     failed.append({'index': idx, 'inv_id': inv_id, 'message': 'Material not found.'})
                     continue
 
-                workplace = (mat['workplace'] or '').strip()
                 if not workplace:
                     failed.append({'index': idx, 'inv_id': inv_id, 'message': 'Material workplace is not set.'})
                     continue
@@ -4757,9 +4633,10 @@ def integrated_inventory_audit_apply():
                     continue
 
                 current_total = _get_workplace_material_stock(cursor, inv_id, workplace)
+                if abs(current_total - float(row['current_stock'])) > 1e-9:
+                    raise ValueError('작업장 위치별 재고를 확인해 주세요.')
                 delta = actual_stock - current_total
                 if abs(delta) < 1e-9:
-                    cursor.execute('UPDATE materials SET current_stock = ? WHERE id = ?', (actual_stock, inv_id))
                     continue
 
                 if delta > 0:
@@ -4773,7 +4650,7 @@ def integrated_inventory_audit_apply():
                           ON b.material_lot_id = ml.id AND b.location_id = ?
                         WHERE ml.material_id = ?
                           AND COALESCE(ml.is_disposed, 0) = 0
-                          AND COALESCE(ml.receiving_date, '') = ?
+                          AND b.qty > 0 AND COALESCE(ml.receiving_date, '') = ?
                         ORDER BY ml.id DESC
                         LIMIT 1
                         ''',
@@ -4864,7 +4741,7 @@ def integrated_inventory_audit_apply():
                         remaining -= move_qty
                     lot_id = touched_lot_id or inv_id
 
-                cursor.execute('UPDATE materials SET current_stock = ? WHERE id = ?', (actual_stock, inv_id))
+                _sync_material_stock_with_lots(conn, inv_id)
                 audit_log(
                     conn,
                     'inventory_audit_apply',
@@ -4885,14 +4762,20 @@ def integrated_inventory_audit_apply():
             else:
                 failed.append({'index': idx, 'inv_id': inv_id, 'message': 'Unsupported inventory type.'})
 
+        if failed:
+            raise ValueError(f"{failed[0]['index'] + 1}번째 품목의 재고 위치 또는 수량을 확인해 주세요.")
         commit_db(conn)
+    except ValueError as error:
+        rollback_db(conn)
+        close_db(conn)
+        return jsonify(ok=False, message=str(error)), 409
     except Exception:
         try:
             rollback_db(conn)
         except Exception:
             pass
         close_db(conn)
-        return jsonify({'ok': False, 'message': 'Failed to apply inventory audit.'}), 500
+        return jsonify({'ok': False, 'message': '재고 반영에 실패했습니다. 변경 사항은 저장되지 않았습니다.'}), 500
 
     close_db(conn)
     return jsonify(

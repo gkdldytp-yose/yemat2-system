@@ -40,7 +40,7 @@
                 {% for unit, pair in cal.totals.items() %}{{ cal.format_qty(pair[idx]) }}{{ unit }}{% if not loop.last %}<br>{% endif %}{% else %}0박스{% endfor %}
             </strong></div>
             {% endfor %}
-            <div title="해당 월 일정의 완료 박스 수 ÷ 계획 박스 수"><b>달성률</b><em>{{ cal.rate }}</em></div>
+            <div title="해당 월 일정의 완료 박스 수 ÷ 계획 박스 수"><b>박스 달성률</b><em>{{ cal.rate }}</em></div>
         </section>
         <section id="pc-menu" role="tablist" aria-label="생산 스케줄 메뉴">
             <h3>{{ icon('bolt') }} 빠른 메뉴</h3>
@@ -81,6 +81,7 @@
                 <div class="pc-top">
                     <button aria-label="{{ d.date }} 일간 보기">{{ d.day }}<span>일 ({{ '일월화수목금토'[loop.index0 % 7] }})</span></button>
                     {% if d.work.text and (d.work.text!='근무' or loop.index0%7 in [0,6]) %}<b class="{{ d.work.class_name }}">{{ d.work.text }}</b>{% endif %}
+                    {% if can_manage_schedule %}<button class="pc-new" title="일정 추가" aria-label="{{ d.date }} 일정 추가">＋</button>{% endif %}
                     {% if d.caption %}<small>{{ d.caption }}</small>{% endif %}
                 </div>
                 <div class="pc-notes"></div>
@@ -99,12 +100,13 @@
                         </div>
                     </a>
                     {% if can_manage_schedule and not row.is_completed %}
-                    <button class="pc-delete" aria-label="{{ row.product_name }} 일정 삭제" onclick="deleteScheduleFromCalendar({{ row.id }},false,{{ (row.source=='export')|tojson }})">×</button>
+                    <button class="pc-edit" data-id="{{ row.id }}" title="일정 수정 · 삭제" aria-label="{{ row.product_name }} 일정 수정">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>
+                    </button>
                     {% endif %}
                 </div>
                 {% endfor %}
                 {% if not d.rows %}<p>생산 일정 없음</p>{% endif %}
-                {% if can_manage_schedule %}<button class="pc-new">＋ 일정 추가</button>{% endif %}
             </article>
             {% endif %}
             {% endfor %}
@@ -112,4 +114,5 @@
         <p id="pc-empty" hidden>이번 달에 등록된 일정이나 특이사항이 없습니다.</p>
     </section>
 </div>
+<script defer src="/static/schedule-notes.js"></script>
 <script defer src="/static/production-calendar.js"></script>

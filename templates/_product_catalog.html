@@ -2,18 +2,12 @@
 <div id="catalog">
     <header class="catalog-title">
         <h1>상품 관리 <small>{{ products|length }}개</small></h1>
-        <a id="catalogClassic" href="{{ url_for('products.products', product_ui='classic') }}">기존 화면 사용</a>
+        <a id="catalogClassic" href="{{ url_for('products.products', product_ui='classic') }}">이전 화면</a>
         {% if can_prod %}<button type="button" class="catalog-primary" id="catalogAdd">＋ 상품 추가</button>{% endif %}
     </header>
     <div class="catalog-tools">
         <div class="catalog-query">
-            <input type="search" value="{{ search_keyword }}" id="catalogSearch" placeholder="상품명 또는 코드 검색 · 쉼표로 여러 조건 입력" aria-label="상품명 또는 코드 검색">
-            <select id="catalogStatus" aria-label="등록 상태">
-                <option value="">모든 등록 상태</option>
-                <option value="bom">BOM 미등록</option>
-                <option value="spec">사양서 미등록</option>
-                <option value="variant">혼용 부자재 사용</option>
-            </select>
+            <input type="search" value="{{ search_keyword }}" id="catalogSearch" placeholder="상품명 또는 코드 검색 · 쉼표로 조건 추가" title="쉼표로 구분한 조건을 모두 포함한 상품을 찾습니다" aria-label="상품명 또는 코드 검색">
             <button type="button" id="catalogReset">초기화</button>
         </div>
         <div class="catalog-categories" aria-label="분류 선택">
@@ -23,7 +17,14 @@
             {% endfor %}
         </div>
     </div>
-    <div class="catalog-summary" role="status"></div>
+    <div class="catalog-results">
+        <div id="catalogStatus" role="group" aria-label="등록 상태">
+            {% for key, label in [('', '전체 상태'), ('bom', 'BOM 미등록'), ('raw','원초 연결 오류'), ('spec','사양서 미등록'), ('variant','혼용 부자재')] %}
+            <button type="button" data-status="{{ key }}">{{ label }} <b></b></button>
+            {% endfor %}
+        </div>
+        <div class="catalog-summary" role="status"></div>
+    </div>
     {% for group in products|groupby('category', default='') %}
     {% set category = group.grouper or '기타' %}
     <section class="catalog-group" data-cat="{{ category }}">
@@ -33,7 +34,7 @@
         {% for p in group.list %}
         {% set finished = p.category == '세트' and p.set_item_type == 'finished' %}
         <article data-id="{{ p.id }}" data-name="{{ p.name }}" data-code="{{ p.code or '' }}"
-                 data-bom="{{ p.bom_count }}" data-spec="{{ 1 if p.spec_sheet_stored_name else 0 }}"
+                 data-bom="{{ p.bom_count }}" data-raw="{{ p.missing_raw }}" data-spec="{{ 1 if p.spec_sheet_stored_name else 0 }}"
                  data-variant="{{ p.variant_badges|length }}">
             <div class="catalog-identity">
                 <a class="catalog-name" href="/products/{{ p.id }}/bom">{{ p.name }}</a>
@@ -48,10 +49,10 @@
             <div class="catalog-value"><small>박스당 낱봉</small>{{ '–' if finished else (p.box_quantity or 0) ~ '봉' }}</div>
             <div class="catalog-value"><small>매수</small>{{ '–' if finished else (p.sheets_per_pack or 24) ~ '매' }}</div>
             <div class="catalog-value"><small>절단</small>{{ '–' if finished else ('없음' if p.cuts_per_sheet == 0 else (p.cuts_per_sheet or 9) ~ '절') }}</div>
-            <div class="catalog-value catalog-sok"><small>박스당 원초</small>{{ '–' if finished or not p.sok_per_box else ('%.2f'|format(p.sok_per_box)) ~ '속' }}</div>
+            <div class="catalog-value catalog-sok"><small>박스당 원초</small>{{ '–' if finished or not p.sok_per_box else ('%.4f'|format(p.sok_per_box)).rstrip('0').rstrip('.') ~ '속' }}</div>
             <div class="catalog-value"><small>소비기한</small>{{ p.expiry_months or 12 }}개월</div>
             <div class="catalog-actions">
-                <a class="catalog-bom {{ 'missing' if not p.bom_count }}" href="/products/{{ p.id }}/bom">{{ 'BOM 보기' if p.bom_count else 'BOM 미등록' }}</a>
+                <a class="catalog-bom {{ 'missing' if not p.bom_count or p.missing_raw }}" href="/products/{{ p.id }}/bom">{{ '원초 연결 오류' if p.missing_raw else ('BOM 보기' if p.bom_count else 'BOM 미등록') }}</a>
                 {% if p.spec_sheet_stored_name or can_prod %}
                 <a class="{{ 'missing' if not p.spec_sheet_stored_name }}" href="/products/{{ p.id }}/spec-sheet/manage" target="_blank" rel="noopener">{{ '사양서 보기' if p.spec_sheet_stored_name else '사양서 등록' }}</a>
                 {% else %}<span>사양서 없음</span>{% endif %}
@@ -59,7 +60,7 @@
                 <button type="button" class="catalog-edit" data-type="{{ p.set_item_type or '' }}"
                     data-box="{{ p.box_quantity or 100 }}" data-sheets="{{ p.sheets_per_pack or 24 }}"
                     data-cuts="{{ 9 if p.cuts_per_sheet is none else p.cuts_per_sheet }}"
-                    data-sok="{{ '%.2f'|format(p.sok_per_box or 0) }}" data-expiry="{{ p.expiry_months or 12 }}">기본정보 수정</button>
+                    data-sok="{{ '%.4f'|format(p.sok_per_box or 0) }}" data-expiry="{{ p.expiry_months or 12 }}">정보 수정</button>
                 {% endif %}
             </div>
         </article>
@@ -86,9 +87,9 @@
                 <label>절단<select name="cuts_per_sheet"><option value="none">없음</option>
                     {% for cut in range(1,21) %}<option value="{{ cut }}" {{ 'selected' if cut == 9 }}>{{ cut }}절</option>{% endfor %}
                 </select></label>
-                <label>박스당 원초(속)<input type="number" name="sok_per_box" min="0" step="0.01" required></label>
+                <label>박스당 원초(속)<input type="number" name="sok_per_box" value="0" min="0" step="0.0001" required></label>
                 <label>소비기한<select name="expiry_months">
-                    {% for month in range(1,13) %}<option value="{{ month }}">{{ month }}개월</option>{% endfor %}
+                    {% for month in range(1,13) %}<option value="{{ month }}" {{ "selected" if month == 12 }}>{{ month }}개월</option>{% endfor %}
                 </select></label>
             </div>
             <footer>

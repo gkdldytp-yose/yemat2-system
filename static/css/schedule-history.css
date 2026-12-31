@@ -1,0 +1,76 @@
+body:has(#statsDetailModal[open]){overflow:hidden}
+#statsDetailModal{
+    --paper:white;--band:#edf4fd;--edge:#cedceb;--dim:#516782;--link:#0064ba;--good:#007562;
+    background:var(--paper);color:#152940;width:min(1180px,96vw);max-width:none;
+    border:1px solid var(--edge);border-radius:16px;padding:0;margin:auto;max-height:94dvh;
+    font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;box-shadow:0 18px 80px #0005
+}
+#statsDetailModal::backdrop{background:#020916ac}
+html[data-theme=dark] #statsDetailModal{
+    color-scheme:dark;color:#f2f7ff;--paper:#101d31;--band:#172b45;--edge:#2d455f;
+    --dim:#b7cbe4;--link:#74caff;--good:#53dfc0
+}
+.sh-frame{display:flex;flex-direction:column;height:min(820px,92dvh);overflow:auto}
+.sh-top,.sh-line,.sh-range,.sh-totals{display:flex;align-items:center;gap:10px}
+.sh-top,.sh-line{padding:12px 20px;flex-wrap:wrap;flex:none}
+.sh-top{justify-content:space-between;background:var(--band)}
+#statsDetailModal h2{border:0;margin:2px 0 0;padding:0;color:inherit;font-size:21px}
+#statsDetailModal small{font-size:13px;color:var(--dim)}
+#statsDetailModal [hidden]{display:none!important}
+#statsDetailModal :is(input,select,button){
+    font:inherit;font-weight:600;min-height:38px;padding:7px 12px;border:1px solid var(--edge);border-radius:8px;
+    background:var(--paper);box-shadow:none;color:inherit;width:auto;margin:0;cursor:pointer;transform:none
+}
+#statsDetailModal input[type=search]{flex:1;min-width:240px;cursor:text}
+#statsDetailModal input::placeholder{color:var(--dim);font-weight:400}
+#statsDetailModal #sh-close{font-size:24px;padding:0;width:38px}
+#statsDetailModal button:hover,#statsDetailModal a:hover{color:var(--link);background:var(--band)}
+#statsDetailModal :focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+#statsDetailModal #sh-apply{background:#0665cf;color:white;border-color:#2783e8;min-width:74px}
+#sh-selection strong{color:var(--link);font-size:17px;overflow-wrap:anywhere}
+#sh-selection,#sh-picker .sh-line:first-child{padding-bottom:0}
+.sh-dates{border-bottom:1px solid var(--edge)}
+#sh-tools{background:var(--band)}
+.sh-totals{margin-left:auto;flex-wrap:wrap}
+.sh-totals b{color:var(--link);font-size:18px}
+.sh-scroll{overflow:auto;min-height:180px;flex:1}
+#statsDetailModal p{text-align:center;color:var(--dim);padding:46px 14px}
+#statsDetailModal #statsDetailProductResults button{
+    width:100%;display:flex;align-items:center;text-align:left;gap:16px;border:0;border-bottom:1px solid var(--edge);
+    border-radius:0;padding:12px 22px;font-size:16px
+}
+#statsDetailProductResults span{flex:1}
+#statsDetailProductResults small{display:block;font-weight:500}
+#statsDetailProductResults b{color:var(--link);font-size:22px}
+#statsDetailModal table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;background:none}
+#statsDetailModal :is(th,td){border:0;border-bottom:1px solid var(--edge);background:transparent;color:inherit;text-align:left;padding:14px 12px;white-space:nowrap}
+#statsDetailModal th{position:sticky;top:0;background:var(--paper);color:var(--dim);font-size:13px;z-index:1}
+#statsDetailModal td:is(:nth-child(5),:nth-child(6),:nth-child(8)){white-space:normal;min-width:110px;overflow-wrap:anywhere}
+#statsDetailModal tbody tr:hover{background:var(--band)}
+#statsDetailModal td strong{color:var(--good)}
+#statsDetailModal td b,#statsDetailModal a{color:var(--link);font-weight:700}
+#statsDetailModal td:last-child a{border:1px solid var(--edge);padding:6px 10px;border-radius:7px;display:inline-block}
+@media(max-width:800px){
+    .sh-top,.sh-line{padding:10px;gap:6px}
+    .sh-frame{display:block}
+    .sh-scroll{overflow:visible}
+    #statsDetailModal input[type=search]{flex-basis:100%}
+    #statsDetailModal .sh-range{width:100%}
+    #statsDetailModal input[type=date]{min-width:0;flex:1;padding:5px}
+    #statsDetailModal :is(button,select){padding:6px 8px;font-size:13px}
+    #statsDetailModal #statsDetailProductResults button{padding:12px;gap:6px;font-size:14px}
+    #statsDetailProductResults button>small{max-width:86px}
+    #statsDetailModal thead{display:none}
+    #statsDetailModal :is(table,tbody){display:block}
+    #statsDetailModal tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;border-bottom:1px solid var(--edge)}
+    #statsDetailModal tbody tr td{display:block;white-space:normal;padding:0;border:0}
+    #statsDetailModal td:before{display:block;content:attr(data-label);font-size:12px;color:var(--dim)}
+    #statsDetailModal td:last-child:before{display:none}
+}
+
+#statsDetailProductName small{display:inline-block;margin-left:10px;white-space:nowrap}
+@media(max-width:800px){
+    .sh-top{position:sticky;top:0;z-index:2}
+    #statsDetailProductName small{display:block;margin:0}
+    #statsDetailProductName{flex:1}
+}

@@ -442,7 +442,7 @@ def _normalize_schedule_special_note_color(value):
     color = str(value or '').strip().lower()
     if color in {'amber', 'red'}:
         return 'rose' if color == 'red' else 'amber'
-    if color not in {'blue', 'amber', 'rose'}:
+    if color not in {'blue', 'amber', 'rose', 'green', 'violet', 'cyan'}:
         return 'blue'
     return color
 
@@ -461,7 +461,7 @@ def _load_schedule_special_notes(cursor, workplace, start_date, end_date):
     return [_normalize_schedule_special_note_payload(row) for row in rows]
 
 
-def _parse_schedule_special_note_dates(raw_dates):
+def _parse_calendar_dates(raw_dates):
     values = raw_dates if isinstance(raw_dates, list) else [raw_dates]
     parsed = []
     seen = set()
@@ -469,7 +469,12 @@ def _parse_schedule_special_note_dates(raw_dates):
         text = str(raw_value or '').strip()
         if not text or text in seen:
             continue
-        _parse_iso_date(text)
+        try:
+            text = _parse_iso_date(text).isoformat()
+        except ValueError:
+            raise ValueError('등록 날짜를 확인해 주세요.')
+        if text in seen:
+            continue
         parsed.append(text)
         seen.add(text)
     return parsed
@@ -1199,16 +1204,9 @@ def _get_set_component_display_unit(component_product_name):
 
 def _get_schedule_calendar_quantity_unit(schedule):
     """Return the user-facing quantity unit for a production-calendar row."""
-    try:
-        is_set_component = (
-            int(schedule.get('set_schedule_id') or 0) > 0
-            and int(schedule.get('set_schedule_item_id') or 0) > 0
-        )
-    except (AttributeError, TypeError, ValueError):
-        is_set_component = False
-    if is_set_component:
+    if schedule.get('set_schedule_item_id') or schedule.get('linked_component') or schedule.get('set_item_type') == 'semi':
         return _get_set_component_display_unit(schedule.get('product_name') or '')
-    return '박스'
+    return '세트' if schedule.get('set_item_type') == 'finished' else '박스'
 
 
 def _get_set_component_display_type(component_product_name):
@@ -3362,6 +3360,8 @@ def _normalize_production_status(status_value):
     broken_completed_statuses = {'?\uafa8\uc9ba', '\ufffd\u03f7\ufffd'}
     if not s:
         return planned
+    if '미완료' in s:
+        return planned
     if s in broken_completed_statuses or s == done or done in s:
         return done
     if s == in_progress:
@@ -3538,6 +3538,60 @@ def _get_effective_production_workplace(cursor, production):
     return ''
 
 
+def _production_events(cursor, bounds, product_id=None):
+    # A linked production is one schedule, even when it appears in both tables.
+    rows = cursor.execute('''
+        WITH entries AS (
+            SELECT ps.id AS schedule_id, ps.scheduled_date AS day, ps.product_id,
+                   COALESCE(NULLIF(TRIM(ps.workplace), ''), pr.workplace) AS workplace,
+                   pr.id AS production_id, ps.planned_boxes, pr.actual_boxes,
+                   COALESCE(NULLIF(TRIM(pr.status), ''), ps.status) AS status,
+                   ps.line, ps.note AS schedule_note, pr.note AS production_note,
+                   COALESCE(ps.set_schedule_item_id, pr.set_schedule_item_id) AS component,
+                   ps.schedule_source AS source
+            FROM production_schedules ps
+            LEFT JOIN productions pr ON pr.id = ps.production_id
+                OR (ps.production_id IS NULL AND pr.schedule_id = ps.id)
+            WHERE ps.scheduled_date BETWEEN ? AND ?
+            UNION ALL
+            SELECT NULL, pr.production_date, pr.product_id, pr.workplace,
+                   pr.id, pr.planned_boxes, pr.actual_boxes, pr.status, '', '', pr.note,
+                   pr.set_schedule_item_id, 'direct'
+            FROM productions pr
+            WHERE pr.production_date BETWEEN ? AND ?
+              AND pr.id NOT IN (SELECT production_id FROM production_schedules WHERE production_id IS NOT NULL)
+              AND NOT EXISTS (SELECT 1 FROM production_schedules s WHERE s.id = pr.schedule_id AND s.production_id IS NULL)
+        )
+        SELECT e.*, p.name, p.code, p.category, p.set_item_type, p.workplace AS product_workplace
+        FROM entries e LEFT JOIN products p ON p.id = e.product_id
+        WHERE (? IS NULL OR e.product_id = ?)
+        ORDER BY day, e.workplace, p.category, p.name, e.schedule_id
+    ''', bounds + bounds + (product_id, product_id)).fetchall()
+    events = []
+    workplaces = list(WORKPLACES)
+    for record in rows:
+        row = dict(record)
+        name = row['name'] or '미등록 상품'
+        state = _normalize_production_status(row['status'])
+        workplace = (row['workplace'] or row['product_workplace'] or '').strip() or '미지정'
+        if workplace not in workplaces:
+            workplaces.append(workplace)
+        unit = _get_schedule_calendar_quantity_unit({
+            'product_name': name, 'set_item_type': row['set_item_type'], 'set_schedule_item_id': row['component'],
+        })
+        events.append({
+            'product_id': row['product_id'],
+            'date': row['day'], 'workplace': workplace, 'name': name, 'code': row['code'] or '',
+            'category': (row['category'] or '').strip() or '기타', 'status': state,
+            'unit': unit, 'plan': float(row['planned_boxes'] or 0),
+            'actual': float(row['actual_boxes'] or 0) if state == '완료' else 0,
+            'id': row['production_id'], 'schedule': row['schedule_id'], 'line': row['line'] or '',
+            'note': ' · '.join(dict.fromkeys(filter(None, [row['schedule_note'], row['production_note']]))),
+            'source': row['source'] or '',
+        })
+    return events, workplaces
+
+
 def _load_schedule_stats_products(cursor, workplace):
     cursor.execute(
         '''
@@ -3546,15 +3600,17 @@ def _load_schedule_stats_products(cursor, workplace):
             COALESCE(NULLIF(TRIM(p.name), ''), '미등록 상품') as name,
             COALESCE(NULLIF(TRIM(p.code), ''), printf('P%05d', pr.product_id)) as code,
             pr.status as production_status,
-            MAX(pr.production_date) as latest_production_date
+            MAX(COALESCE(ps.scheduled_date, pr.production_date)) as latest_production_date
         FROM productions pr
         LEFT JOIN products p ON p.id = pr.product_id
-        WHERE COALESCE(NULLIF(TRIM(pr.workplace), ''), ?) = ?
+        LEFT JOIN production_schedules ps ON ps.production_id = pr.id
+            OR (ps.production_id IS NULL AND pr.schedule_id = ps.id)
+        WHERE COALESCE(NULLIF(TRIM(ps.workplace), ''), NULLIF(TRIM(pr.workplace), ''), p.workplace) = ?
           AND pr.product_id IS NOT NULL
         GROUP BY pr.product_id, p.name, p.code, pr.status
         ORDER BY name ASC, pr.product_id ASC
         ''',
-        (workplace, workplace),
+        (workplace,),
     )
     products = {}
     done_status = _normalize_production_status('\uC644\uB8CC')
@@ -4412,12 +4468,86 @@ def _rollback_raw_usage_for_production(cursor, production_id, created_by=None, n
         rolled_back += 1
     return rolled_back
 
+
+_CALENDAR_SCHEDULE_SQL = """
+SELECT
+    ps.*, p.set_item_type, pr.set_schedule_item_id AS linked_component,
+    p.name as product_name,
+    COALESCE(ps.production_id, pr.id) as linked_production_id,
+    pr.actual_boxes as prod_actual_boxes,
+    pr.status as prod_status,
+    pr.entry_mode as entry_mode
+FROM production_schedules ps
+LEFT JOIN products p ON ps.product_id = p.id
+LEFT JOIN productions pr ON pr.id = ps.production_id OR (ps.production_id IS NULL AND pr.schedule_id = ps.id)
+"""
+
+
+def _schedule_editor_row(s):
+    done_status = '완료'
+    status_value = _normalize_production_status(s['prod_status'] if s['prod_status'] else s['status'])
+    schedule_status = _normalize_production_status(s['status'])
+    if done_status in (schedule_status, status_value):
+        status_value = done_status
+    elif '진행중' in (schedule_status, status_value):
+        status_value = '진행중'
+    return {
+        'id': s['id'],
+        'product_id': s['product_id'],
+        'line_usage_disabled': _is_line_usage_disabled(s['line_usage_disabled']),
+        'product_name': s['product_name'],
+        'scheduled_date': s['scheduled_date'],
+        'planned_boxes': s['planned_boxes'],
+        'status': status_value,
+        'note': s['note'],
+        'line': s['line'] if s['line'] else '',
+        'production_id': s['linked_production_id'],
+        'entry_label': _get_production_entry_mode_meta(s['entry_mode'])['label'],
+        'actual_boxes': s['prod_actual_boxes'],
+        'quantity_unit': _get_schedule_calendar_quantity_unit(dict(s)),
+        'set_schedule_id': s['set_schedule_id'] if 'set_schedule_id' in s.keys() else None,
+        'set_schedule_item_id': s['set_schedule_item_id'] if 'set_schedule_item_id' in s.keys() else None,
+        'is_completed': status_value == done_status,
+        'source': s['schedule_source'] if 'schedule_source' in s.keys() and s['schedule_source'] else 'manual',
+        'export_schedule_id': s['export_schedule_id'] if 'export_schedule_id' in s.keys() else None,
+        'export_container_label': s['export_container_label'] if 'export_container_label' in s.keys() and s['export_container_label'] else '',
+    }
+
+
+def _schedule_editor_products(products):
+    products_list = []
+    for p in products:
+        products_list.append({
+            'id': p['id'],
+            'name': p['name'],
+            'code': p.get('code') or '',
+            'category': p.get('category') or '',
+            'unit': _get_schedule_calendar_quantity_unit(dict(p, product_name=p['name'])),
+            'pallet_boxes_per_unit': int(p.get('pallet_boxes_per_unit') or 0),
+        })
+    return products_list
+
+
+def _detail_schedule_editor(cursor, workplace, production_id):
+    if not _has_schedule_admin_permission(workplace=workplace):
+        return None
+    rows = cursor.execute(_CALENDAR_SCHEDULE_SQL + """
+        WHERE ps.workplace=? AND pr.workplace=? AND pr.id=?
+          AND (pr.schedule_id IS NULL OR pr.schedule_id=ps.id) AND pr.product_id=ps.product_id
+    """, (workplace, workplace, production_id)).fetchall()
+    if len(rows) != 1:
+        return None
+    row = _schedule_editor_row(rows[0])
+    if row['is_completed']:
+        return None
+    return {'row': row, 'products': _schedule_editor_products(_load_schedule_selectable_products(cursor, workplace))}
+
+
 @bp.route('/schedules')
 @login_required
 def schedules():
     """Auto-generated docstring."""
-    payload = request.get_json(silent=True) or {}
-    workplace = (payload.get('workplace') or request.form.get('workplace') or get_workplace() or '').strip()
+    workplace = (get_workplace() or '').strip()
     year = request.args.get('year', type=int)
     month = request.args.get('month', type=int)
     today = today_local()
@@ -4431,15 +4561,6 @@ def schedules():
             fallback_month_end = date(year + 1, 1, 1) - timedelta(days=1)
         else:
             fallback_month_end = date(year, month + 1, 1) - timedelta(days=1)
-        empty_summary = {
-            'product_count': 0,
-            'completed_count': 0,
-            'total_boxes': 0.0,
-            'total_input_sok': 0.0,
-            'total_finished_sok': 0.0,
-            'top_product_name': '',
-            'top_product_boxes': 0.0,
-        }
         return render_template(
             'schedules.html',
             user=session.get('user') or {},
@@ -4451,7 +4572,7 @@ def schedules():
             products=[],
             set_finished_products=[],
             products_json='[]',
-            stats_products_json='[]',
+            stats_products=[],
             cal=_calendar_data(year, month, [], {}),
             export_schedules=[],
             export_in_progress_schedules=[],
@@ -4465,8 +4586,6 @@ def schedules():
             set_schedules_json='[]',
             set_finished_products_json='[]',
             set_component_workplaces=list(WORKPLACES),
-            monthly_stats=[],
-            monthly_stats_summary=empty_summary,
             month_start=fallback_month_start,
             month_end=fallback_month_end,
         )
@@ -4520,17 +4639,7 @@ def schedules():
         _ensure_auto_work_days_for_month(conn, cursor, year, month)
 
         cursor.execute(
-            '''
-            SELECT
-                ps.*,
-                p.name as product_name,
-                COALESCE(ps.production_id, pr.id) as linked_production_id,
-                pr.actual_boxes as prod_actual_boxes,
-                pr.status as prod_status,
-                pr.entry_mode as entry_mode
-            FROM production_schedules ps
-            LEFT JOIN products p ON ps.product_id = p.id
-            LEFT JOIN productions pr ON pr.schedule_id = ps.id
+            _CALENDAR_SCHEDULE_SQL + '''
             WHERE ps.scheduled_date BETWEEN ? AND ?
             AND ps.workplace = ?
             ORDER BY ps.scheduled_date
@@ -4562,93 +4671,6 @@ def schedules():
             month_start.isoformat(),
             month_end.isoformat(),
         )
-
-        cursor.execute(
-            '''
-            SELECT
-                pr.id as production_id,
-                pr.product_id,
-                pr.status as production_status,
-                COALESCE(NULLIF(TRIM(p.code), ''), printf('P%05d', pr.product_id)) as product_code,
-                COALESCE(NULLIF(TRIM(p.name), ''), '미등록 상품') as product_name,
-                COALESCE(pr.actual_boxes, 0) as actual_boxes,
-                COALESCE(ps.planned_boxes, 0) as schedule_planned_boxes,
-                COALESCE(pr.planned_boxes, 0) as production_planned_boxes
-            FROM productions pr
-            LEFT JOIN products p ON p.id = pr.product_id
-            LEFT JOIN production_schedules ps ON ps.id = pr.schedule_id
-            WHERE COALESCE(NULLIF(TRIM(pr.workplace), ''), ?) = ?
-              AND pr.production_date BETWEEN ? AND ?
-            ''',
-            (workplace, workplace, month_start.isoformat(), month_end.isoformat()),
-        )
-        monthly_stats_map = {}
-        completed_production_ids = []
-        for raw_row in cursor.fetchall():
-            row = dict(raw_row)
-            if _normalize_production_status(row.get('production_status')) != done_status:
-                continue
-            product_id = int(row.get('product_id') or 0)
-            if product_id <= 0:
-                continue
-            completed_production_ids.append(int(row.get('production_id') or 0))
-            actual_boxes = float(row.get('actual_boxes') or 0)
-            schedule_planned_boxes = float(row.get('schedule_planned_boxes') or 0)
-            production_planned_boxes = float(row.get('production_planned_boxes') or 0)
-            production_boxes = actual_boxes if actual_boxes > 0 else (schedule_planned_boxes if schedule_planned_boxes > 0 else production_planned_boxes)
-            item = monthly_stats_map.setdefault(
-                product_id,
-                {
-                    'product_id': product_id,
-                    'product_code': row.get('product_code') or f'P{product_id:05d}',
-                    'product_name': row.get('product_name') or f'상품 {product_id}',
-                    'completed_count': 0,
-                    'total_production_boxes': 0.0,
-                },
-            )
-            item['completed_count'] += 1
-            item['total_production_boxes'] += production_boxes
-        monthly_stats_rows = sorted(
-            [
-                {
-                    **item,
-                    'total_production_boxes': round(float(item.get('total_production_boxes') or 0), 1),
-                }
-                for item in monthly_stats_map.values()
-            ],
-            key=lambda item: (-float(item.get('total_production_boxes') or 0), str(item.get('product_name') or ''), str(item.get('product_code') or '')),
-        )
-        for index, row in enumerate(monthly_stats_rows, start=1):
-            row['rank'] = index
-
-        total_input_sok = 0.0
-        total_finished_sok = 0.0
-        completed_production_ids = [production_id for production_id in completed_production_ids if production_id > 0]
-        if completed_production_ids:
-            placeholders = ','.join('?' for _ in completed_production_ids)
-            raw_usage_totals = cursor.execute(
-                f'''
-                SELECT
-                    COALESCE(SUM(COALESCE(actual_quantity, 0)), 0) AS total_input_sok,
-                    COALESCE(SUM(COALESCE(expected_quantity, 0)), 0) AS total_finished_sok
-                FROM production_material_usage
-                WHERE production_id IN ({placeholders})
-                  AND (raw_material_id IS NOT NULL OR COALESCE(TRIM(raw_material_name), '') != '')
-                ''',
-                completed_production_ids,
-            ).fetchone()
-            total_input_sok = float(raw_usage_totals['total_input_sok'] or 0)
-            total_finished_sok = float(raw_usage_totals['total_finished_sok'] or 0)
-
-        monthly_stats_summary = {
-            'product_count': len(monthly_stats_rows),
-            'completed_count': sum(int(row.get('completed_count') or 0) for row in monthly_stats_rows),
-            'total_boxes': round(sum(float(row.get('total_production_boxes') or 0) for row in monthly_stats_rows), 1),
-            'total_input_sok': round(total_input_sok, 1),
-            'total_finished_sok': round(total_finished_sok, 1),
-            'top_product_name': monthly_stats_rows[0]['product_name'] if monthly_stats_rows else '',
-            'top_product_boxes': float(monthly_stats_rows[0]['total_production_boxes'] or 0) if monthly_stats_rows else 0.0,
-        }
 
         export_rows_view = []
         export_rows_json = []
@@ -5261,10 +5283,8 @@ def schedules():
     schedules_view = []
     schedules_list = []
     weekday_labels = ['월', '화', '수', '목', '금', '토', '일']
-    done_status = _normalize_production_status('\uC644\uB8CC')
     for s in schedules:
         try:
-            status_value = _normalize_production_status(s['prod_status'] if s['prod_status'] else s['status'])
             scheduled_date = s['scheduled_date']
             try:
                 weekday_text = weekday_labels[datetime.strptime(scheduled_date, '%Y-%m-%d').weekday()]
@@ -5284,30 +5304,12 @@ def schedules():
             view_row['quantity_unit'] = _get_schedule_calendar_quantity_unit(view_row)
             schedules_view.append(view_row)
 
-            schedules_list.append(
-                {
-                    'id': s['id'],
-                    'product_name': s['product_name'],
-                    'scheduled_date': s['scheduled_date'],
-                    'planned_boxes': s['planned_boxes'],
-                    'status': status_value,
-                    'note': s['note'],
-                    'line': s['line'] if s['line'] else '',
-                    'production_id': s['linked_production_id'],
-                    'entry_label': _get_production_entry_mode_meta(s['entry_mode'])['label'],
-                    'actual_boxes': s['prod_actual_boxes'],
-                    'quantity_unit': _get_schedule_calendar_quantity_unit(view_row),
-                    'set_schedule_id': s['set_schedule_id'] if 'set_schedule_id' in s.keys() else None,
-                    'set_schedule_item_id': s['set_schedule_item_id'] if 'set_schedule_item_id' in s.keys() else None,
-                    'is_completed': status_value == done_status,
-                    'source': s['schedule_source'] if 'schedule_source' in s.keys() and s['schedule_source'] else 'manual',
-                    'export_schedule_id': s['export_schedule_id'] if 'export_schedule_id' in s.keys() else None,
-                    'export_container_label': s['export_container_label'] if 'export_container_label' in s.keys() and s['export_container_label'] else '',
-                    'weekday': weekday_text,
-                    'work_type': work_type_text,
-                    'overtime_hours': overtime_hours,
-                }
-            )
+            schedules_list.append({
+                **_schedule_editor_row(s),
+                'weekday': weekday_text,
+                'work_type': work_type_text,
+                'overtime_hours': overtime_hours,
+            })
         except Exception:
             logger.exception(
                 'Failed to build schedule calendar row | schedule_id=%s | workplace=%r',
@@ -5316,16 +5318,8 @@ def schedules():
             )
 
     # ?怨밸? ?怨쀬뵠?怨뺣즲 JSON??곗쨮 癰??(野??疫꿸퀡???
-    products_list = []
-    for p in products:
-        products_list.append({
-            'id': p['id'],
-            'name': p['name'],
-            'code': p.get('code') or '',
-            'pallet_boxes_per_unit': int(p.get('pallet_boxes_per_unit') or 0),
-        })
-    products_json = json.dumps(products_list, ensure_ascii=False)
-    stats_products_json = json.dumps(stats_products, ensure_ascii=False)
+    products_list = _schedule_editor_products(products)
+    products_json = json.dumps(products_list, ensure_ascii=False).replace('<', '\\u003c')
     set_finished_products_json = json.dumps(set_finished_products, ensure_ascii=False)
     set_schedules_json = json.dumps(set_rows_json, ensure_ascii=False)
 
@@ -5343,7 +5337,7 @@ def schedules():
         products=products,
         set_finished_products=set_finished_products,
         products_json=products_json,
-        stats_products_json=stats_products_json,
+        stats_products=stats_products,
         cal=_calendar_data(year, month, schedules_list, work_days_data),
         today_export_total=sum(today_export_boxes.values()),
         export_schedules=export_rows_view,
@@ -5358,169 +5352,126 @@ def schedules():
         set_schedules_json=set_schedules_json,
         set_finished_products_json=set_finished_products_json,
         set_component_workplaces=list(WORKPLACES),
-        monthly_stats=monthly_stats_rows,
-        monthly_stats_summary=monthly_stats_summary,
         month_start=month_start,
         month_end=month_end,
     )
 
 
+def _stats_usage(cursor, ids):
+    # Keep lot rows separate from production quantities. Multiple lots can feed one run.
+    ids = sorted(set(ids))
+    for index in range(0, len(ids), 500):
+        batch = ids[index:index+500]
+        for row in cursor.execute(f'''
+            SELECT u.production_id AS id, u.material_id, u.raw_material_id,
+                   CASE WHEN u.material_id IS NULL THEN COALESCE(NULLIF(TRIM(u.raw_material_name), ''), r.name)
+                        ELSE m.name END AS name,
+                   COALESCE(NULLIF(u.raw_material_code_snapshot, ''), r.code, m.code, '') AS code,
+                   COALESCE(NULLIF(u.override_receiving_date, ''), r.receiving_date, '') AS received,
+                   COALESCE(NULLIF(u.override_car_number, ''), NULLIF(r.ja_ho, ''), r.car_number, '') AS lot,
+                   m.unit, m.category, u.expected_quantity AS expected, u.actual_quantity AS used
+            FROM production_material_usage u
+            LEFT JOIN raw_materials r ON r.id = u.raw_material_id
+            LEFT JOIN materials m ON m.id = u.material_id
+            WHERE u.production_id IN ({','.join('?' for _ in batch)})
+              AND u.component_product_id IS NULL
+              AND (u.material_id IS NOT NULL OR u.raw_material_id IS NOT NULL OR TRIM(u.raw_material_name) != '')
+        ''', batch).fetchall():
+            yield dict(row)
+
+
+def _schedule_statistics(cursor, bounds, workplace, user):
+    events, sites = _production_events(cursor, bounds)
+    allowed = sites if user.get('is_admin') or user.get('can_integrated_management') else user.get('workplaces') or []
+    comparison = {site: {} for site in [workplace, *allowed] if site}
+    rows = []
+    for event in events:
+        site = event['workplace']
+        if site not in comparison:
+            continue
+        bucket = comparison[site].setdefault(event['unit'], dict(plan=0, actual=0, count=0, done=0))
+        bucket['plan'] += event['plan']
+        bucket['actual'] += event['actual']
+        bucket['count'] += 1
+        bucket['done'] += event['status'] == '완료'
+        if site == workplace:
+            rows.append({k: event[k] for k in ('id', 'product_id', 'name', 'code', 'date', 'unit', 'plan', 'actual', 'status')})
+    ids = [r['id'] for r in rows if r['id'] and r['status'] == '완료']
+    return dict(workplace=workplace, comparison=comparison, rows=rows, usage=list(_stats_usage(cursor, ids)))
+
+
+@bp.route('/schedules/statistics')
+@login_required
+def schedule_statistics():
+    try:
+        start = datetime.strptime(request.args.get('month', ''), '%Y-%m').date()
+        end = start.replace(day=calendar.monthrange(start.year, start.month)[1])
+    except ValueError:
+        return jsonify(message='조회할 월을 확인해 주세요.'), 400
+    with db_connection() as conn:
+        return jsonify(_schedule_statistics(conn.cursor(), (start.isoformat(), end.isoformat()),
+                                            get_workplace(), session.get('user') or {}))
+
+
 @bp.route('/schedules/stats-product-data')
 @login_required
 def schedule_stats_product_data():
-    """?앹궛 ?듦퀎 紐⑤떖???곹뭹蹂??앹궛 ?대젰 ?곗씠??"""
-    workplace = (request.args.get('workplace') or get_workplace() or '').strip()
+    workplace = get_workplace()
+    if request.args.get('workplace', workplace) != workplace:
+        return jsonify(message='현재 작업장을 확인해 주세요.'), 403
     product_id = request.args.get('product_id', type=int)
-    date_from_raw = (request.args.get('date_from') or '').strip()
-    date_to_raw = (request.args.get('date_to') or '').strip()
-    done_status = _normalize_production_status('\uC644\uB8CC')
-
     if not product_id:
-        return jsonify({'ok': False, 'message': '?곹뭹 ?뺣낫媛 ?щ컮瑜댁? ?딆뒿?덈떎.'}), 400
-
-    try:
-        date_from = _parse_iso_date(date_from_raw) if date_from_raw else None
-        date_to = _parse_iso_date(date_to_raw) if date_to_raw else None
-    except ValueError:
-        return jsonify({'ok': False, 'message': '?좎쭨 ?뺤떇???щ컮瑜댁? ?딆뒿?덈떎.'}), 400
-
+        return jsonify(message='상품을 선택해 주세요.'), 400
     today = today_local()
-    if not date_from or not date_to:
-        default_start = date(today.year, today.month, 1)
-        if today.month == 12:
-            default_end = date(today.year + 1, 1, 1) - timedelta(days=1)
-        else:
-            default_end = date(today.year, today.month + 1, 1) - timedelta(days=1)
-        date_from = date_from or default_start
-        date_to = date_to or default_end
-
-    if date_from > date_to:
-        return jsonify({'ok': False, 'message': '議고쉶 ?쒖옉?쇱씠 醫낅즺?쇰낫????쓣 ???놁뒿?덈떎.'}), 400
+    try:
+        start = _parse_iso_date(request.args.get('date_from') or '') or today.replace(day=1)
+        end = _parse_iso_date(request.args.get('date_to') or '') or today.replace(day=calendar.monthrange(today.year, today.month)[1])
+    except ValueError:
+        return jsonify(message='날짜 형식을 확인해 주세요.'), 400
+    if start > end:
+        return jsonify(message='시작일은 종료일보다 늦을 수 없습니다.'), 400
 
     with db_connection() as conn:
         cursor = conn.cursor()
-        cursor.execute(
-            '''
-            SELECT
-                p.id,
-                p.name
-            FROM products p
-            WHERE p.id = ?
-            ''',
-            (product_id,),
-        )
-        product_row = cursor.fetchone()
-        if not product_row:
-            return jsonify({'ok': False, 'message': '?대떦 ?곹뭹??李얠쓣 ???놁뒿?덈떎.'}), 404
-
-        cursor.execute(
-            '''
-            SELECT
-                pr.id as production_id,
-                pr.production_date,
-                pr.work_time,
-                COALESCE(pr.actual_boxes, ps.planned_boxes, pr.planned_boxes, 0) as production_boxes,
-                CASE
-                    WHEN COALESCE(pr.raw_sok_mode, 1) = 2 THEN COALESCE(p.sok_per_box_2, p.sok_per_box, 0)
-                    WHEN COALESCE(pr.raw_sok_mode, 1) = 3 THEN COALESCE(p.sok_per_box_3, p.sok_per_box, 0)
-                    ELSE COALESCE(p.sok_per_box, 0)
-                END as active_sok_per_box,
-                GROUP_CONCAT(
-                    DISTINCT COALESCE(rm.name, NULLIF(TRIM(pmu.raw_material_name), ''))
-                ) as raw_material_names,
-                GROUP_CONCAT(
-                    DISTINCT COALESCE(NULLIF(TRIM(rm.ja_ho), ''), NULLIF(TRIM(rm.car_number), ''))
-                ) as raw_car_numbers,
-                pr.status as production_status,
-                TRIM(
-                    COALESCE(NULLIF(pr.expiry_date, ''), '')
-                    || CASE WHEN COALESCE(NULLIF(pr.expiry_date_2, ''), '') != '' THEN ', ' || pr.expiry_date_2 ELSE '' END
-                    || CASE WHEN COALESCE(NULLIF(pr.expiry_date_3, ''), '') != '' THEN ', ' || pr.expiry_date_3 ELSE '' END
-                ) as expiry_dates,
-                ROUND(
-                    CASE
-                        WHEN SUM(CASE WHEN pmu.raw_material_id IS NOT NULL THEN COALESCE(pmu.actual_quantity, 0) ELSE 0 END) > 0
-                         AND (
-                            CASE
-                                WHEN COALESCE(pr.raw_sok_mode, 1) = 2 THEN COALESCE(p.sok_per_box_2, p.sok_per_box, 0)
-                                WHEN COALESCE(pr.raw_sok_mode, 1) = 3 THEN COALESCE(p.sok_per_box_3, p.sok_per_box, 0)
-                                ELSE COALESCE(p.sok_per_box, 0)
-                            END
-                         ) > 0
-                        THEN (
-                            (
-                                CASE
-                                    WHEN COALESCE(pr.raw_sok_mode, 1) = 2 THEN COALESCE(p.sok_per_box_2, p.sok_per_box, 0)
-                                    WHEN COALESCE(pr.raw_sok_mode, 1) = 3 THEN COALESCE(p.sok_per_box_3, p.sok_per_box, 0)
-                                    ELSE COALESCE(p.sok_per_box, 0)
-                                END
-                            ) * COALESCE(pr.actual_boxes, ps.planned_boxes, pr.planned_boxes, 0) * 100.0
-                        ) / SUM(CASE WHEN pmu.raw_material_id IS NOT NULL THEN COALESCE(pmu.actual_quantity, 0) ELSE 0 END)
-                        ELSE NULL
-                    END,
-                    1
-                ) as yield_rate
-            FROM productions pr
-            LEFT JOIN production_schedules ps ON ps.id = pr.schedule_id
-            LEFT JOIN products p ON p.id = pr.product_id
-            LEFT JOIN production_material_usage pmu ON pmu.production_id = pr.id
-            LEFT JOIN raw_materials rm ON rm.id = pmu.raw_material_id
-            WHERE pr.product_id = ?
-              AND pr.production_date BETWEEN ? AND ?
-              AND COALESCE(NULLIF(TRIM(pr.workplace), ''), ?) = ?
-            GROUP BY
-                pr.id, pr.production_date, pr.work_time, pr.actual_boxes, ps.planned_boxes, pr.planned_boxes, pr.status,
-                pr.raw_sok_mode, p.sok_per_box, p.sok_per_box_2, p.sok_per_box_3
-            ORDER BY pr.production_date DESC, pr.id DESC
-            ''',
-            (
-                product_id,
-                date_from.isoformat(),
-                date_to.isoformat(),
-                workplace,
-                workplace,
-            ),
-        )
-
-        rows = []
-        total_boxes = 0.0
-        for row in cursor.fetchall():
-            item = dict(row)
-            if _normalize_production_status(item.get('production_status')) != done_status:
+        product = cursor.execute('''
+            SELECT p.id, p.name FROM products p WHERE p.id = ? AND
+            (p.workplace = ? OR EXISTS (SELECT 1 FROM productions WHERE product_id = p.id AND workplace = ?))
+        ''', (product_id, workplace, workplace)).fetchone()
+        if not product:
+            return jsonify(message='상품을 찾을 수 없습니다.'), 404
+        events, _ = _production_events(cursor, (start.isoformat(), end.isoformat()), product_id)
+        done = {e['id']: e for e in events if e['workplace'] == workplace and e['status'] == '완료' and e['id']}
+        usage = {}
+        for item in _stats_usage(cursor, done):
+            if item['material_id'] is None:
+                usage.setdefault(item['id'], []).append(item)
+        details = cursor.execute('''
+            SELECT id, work_time, expiry_date, expiry_date_2, expiry_date_3
+            FROM productions WHERE product_id = ?
+        ''', (product_id,)).fetchall()
+        rows, totals = [], {}
+        for detail in details:
+            pid = detail['id']
+            if pid not in done:
                 continue
-            production_boxes = float(item.get('production_boxes') or 0)
-            total_boxes += production_boxes
-            rows.append(
-                {
-                    'production_id': int(item['production_id']),
-                    'production_no': f"PROD-{int(item['production_id'])}",
-                    'production_date': item.get('production_date') or '',
-                    'work_time': item.get('work_time') or '-',
-                    'raw_material_name': item.get('raw_material_names') or '-',
-                    'car_number': item.get('raw_car_numbers') or '-',
-                    'yield_rate': float(item['yield_rate']) if item.get('yield_rate') is not None else None,
-                    'expiry_date': item.get('expiry_dates') or '-',
-                    'production_boxes': round(production_boxes, 1),
-                    'journal_url': url_for('printouts.production_print', production_id=int(item['production_id'])),
-                }
-            )
-
-    return jsonify(
-        {
-            'ok': True,
-            'product': {
-                'id': int(product_row['id']),
-                'name': product_row['name'] or '',
-            },
-            'date_from': date_from.isoformat(),
-            'date_to': date_to.isoformat(),
-            'rows': rows,
-            'summary': {
-                'count': len(rows),
-                'total_boxes': round(total_boxes, 1),
-            },
-        }
-    )
+            event = done[pid]
+            raw = usage.get(pid, [])
+            used = sum(float(r['used'] or 0) for r in raw)
+            finished = sum(float(r['expected'] or 0) for r in raw)
+            unit = event['unit']
+            totals[unit] = totals.get(unit, 0) + event['actual']
+            rows.append(dict(
+                production_id=pid, production_no=f'PROD-{pid}', production_date=event['date'],
+                work_time=detail['work_time'] or '-', unit=unit, production_boxes=event['actual'],
+                raw_material_name=', '.join(dict.fromkeys(r['name'] for r in raw if r['name'])) or '-',
+                car_number=', '.join(dict.fromkeys(r['lot'] for r in raw if r['lot'])) or '-',
+                yield_rate=round(finished * 100 / used, 1) if used else None,
+                expiry_date=', '.join(filter(None, [detail['expiry_date'], detail['expiry_date_2'], detail['expiry_date_3']])) or '-',
+                journal_url=url_for('printouts.production_print', production_id=pid),
+            ))
+    rows.sort(key=lambda row: (row['production_date'], row['production_id']), reverse=True)
+    return jsonify(ok=True, product=dict(product), rows=rows, date_from=start.isoformat(), date_to=end.isoformat(),
+                   summary=dict(count=len(rows), totals=totals, total_boxes=totals.get('박스', 0)))
 
 
 @bp.route('/schedules/requirements-data')
@@ -6197,87 +6148,280 @@ def schedule_requirements_auto_purchase():
         return jsonify({'ok': False, 'message': str(e)}), 500
 
 
+def _calendar_result(message='', status=200):
+    if request.accept_mimetypes.best == 'application/json':
+        return jsonify(ok=status == 200, message=message), status
+    if status != 200:
+        return _schedule_error_response(message, view='calendar')[0], status
+    return redirect(url_for('production.schedules', view='calendar'))
+
+
+def _mutable_schedule(cursor, schedule_id, workplace):
+    row = cursor.execute(
+        'SELECT * FROM production_schedules WHERE id=? AND workplace=?', (schedule_id, workplace)
+    ).fetchone()
+    if not row:
+        raise ValueError('현재 작업장에서 일정을 찾을 수 없습니다. 새로고침해 주세요.')
+    row = dict(row)
+    records = cursor.execute(
+        'SELECT * FROM productions WHERE id=? OR schedule_id=?', (row['production_id'], schedule_id)
+    ).fetchall()
+    if any(_normalize_production_status(r['status']) == '완료' for r in [row, *records]):
+        raise ValueError('생산 완료된 일정은 수정하거나 삭제할 수 없습니다.')
+    prod = dict(records[0]) if records else None
+    if (len(records) > 1 or (row['production_id'] and not prod)
+            or (prod and (prod['workplace'] != workplace or prod['schedule_id'] not in (None, schedule_id)
+                          or row['production_id'] not in (None, prod['id']) or prod['product_id'] != row['product_id']))):
+        raise ValueError('연결된 생산 기록을 확인해 주세요.')
+    if prod:
+        row['production_id'] = prod['id']
+    original = request.form.get('original')
+    if original:
+        snapshot = json.loads(original)
+        fields = ('product_id', 'scheduled_date', 'planned_boxes', 'note', 'line', 'line_usage_disabled')
+        if not isinstance(snapshot, dict) or any((snapshot.get(k) or '') != (row[k] or '') for k in fields):
+            raise ValueError('다른 사용자가 일정을 변경했습니다. 새로고침 후 다시 확인해 주세요.')
+    return row, prod
+
+
+def _calendar_fields(dates=None, default_product=''):
+    form = request.form
+    try:
+        product_id = int(form.get('product_id', default_product))
+        boxes = int(form.get('planned_boxes', ''))
+        if not 0 < boxes <= 9007199254740991 or product_id <= 0:
+            raise ValueError
+    except ValueError:
+        raise ValueError('상품과 계획 수량을 확인해 주세요. 수량은 1 이상의 정수입니다.')
+    dates = _parse_calendar_dates(dates or form.getlist('scheduled_dates'))
+    if not dates:
+        raise ValueError('생산 예정일을 선택해 주세요.')
+    disabled = int(_parse_line_usage_form(form))
+    lines = list(dict.fromkeys(form.getlist('production_lines')))
+    if not disabled and (not lines or not set(lines).issubset(map(str, range(1, 13)))):
+        raise ValueError('생산 라인을 선택하거나 라인 사용 안 함을 체크해 주세요.')
+    return product_id, dates, boxes, disabled, '' if disabled else ','.join(lines), form.get('note', '')
+
+
+@bp.route('/schedules/update/<int:schedule_id>', methods=['POST'])
+@role_required('production')
+def update_calendar_schedule(schedule_id):
+    return _save_schedule_edit(schedule_id=schedule_id)
+
+
+def _refresh_plan_materials(cursor, production_id, product_id, planned_boxes, entry_mode):
+    cursor.execute(
+        '''
+        SELECT b.product_id, b.material_id, b.component_product_id, b.quantity_per_box,
+               COALESCE(m.category, '') AS material_category,
+               COALESCE(p.selected_silica_material_id, 0) AS selected_silica_material_id,
+               COALESCE(p.selected_pouch_material_id, 0) AS selected_pouch_material_id
+        FROM bom b
+        LEFT JOIN materials m ON m.id = b.material_id
+        LEFT JOIN products p ON p.id = b.product_id
+        WHERE b.product_id = ?
+        ORDER BY b.id
+        ''',
+        (product_id,),
+    )
+    bom_rows = cursor.fetchall()
+    variant_groups = (
+        _get_register_variant_groups(cursor, production_id, bom_rows)
+        if _is_register_entry_mode(entry_mode) else {}
+    )
+    # Initial detail views also create anonymous raw-material estimates in BOM order.
+    raw_estimates = iter(cursor.execute(
+        'SELECT id FROM production_material_usage WHERE production_id=? '
+        'AND material_id IS NULL AND component_product_id IS NULL AND raw_material_id IS NULL '
+        'AND raw_material_name IS NULL AND actual_quantity IS NULL ORDER BY id',
+        (production_id,)).fetchall())
+    for bom in _filter_selected_variant_bom_rows(bom_rows, _register_variant_selections(variant_groups)):
+        expected_qty = math.ceil(float(bom['quantity_per_box'] or 0) * planned_boxes * 100) / 100
+        if bom.get('material_id'):
+            cursor.execute(
+                '''
+                UPDATE production_material_usage
+                SET expected_quantity = ?
+                WHERE production_id = ?
+                  AND material_id = ?
+                ''',
+                (expected_qty, production_id, bom['material_id']),
+            )
+        elif bom.get('component_product_id'):
+            cursor.execute(
+                '''
+                UPDATE production_material_usage
+                SET expected_quantity = ?
+                WHERE production_id = ?
+                  AND component_product_id = ?
+                ''',
+                (expected_qty, production_id, bom['component_product_id']),
+            )
+        else:
+            estimate = next(raw_estimates, None)
+            if estimate:
+                cursor.execute('UPDATE production_material_usage SET expected_quantity=? WHERE id=?',
+                               (expected_qty, estimate['id']))
+            continue
+        if cursor.rowcount:
+            continue
+        cursor.execute(
+            '''
+            INSERT INTO production_material_usage
+            (production_id, material_id, component_product_id, raw_material_name, expected_quantity)
+            VALUES (?, ?, ?, NULL, ?)
+            ''',
+            (
+                production_id,
+                bom.get('material_id'),
+                bom.get('component_product_id'),
+                expected_qty,
+            ),
+        )
+
+
+def _has_recorded_usage(cursor, production_id):
+    # Opening production detail creates expected-only rows, even before work starts.
+    rows = cursor.execute('SELECT * FROM production_material_usage WHERE production_id=?', (production_id,))
+    return any(any(value not in (None, '') for key, value in dict(row).items() if key not in {
+        'id', 'production_id', 'material_id', 'component_product_id', 'expected_quantity', 'created_at', 'register_lot_deferred'
+    }) for row in rows)
+
+
+def _save_schedule_edit(schedule_id=None, production_id=None):
+    workplace = get_workplace()
+    if not _has_schedule_admin_permission(workplace=workplace):
+        return _calendar_result(SCHEDULE_ADMIN_PERMISSION_MESSAGE, 403)
+    try:
+        with db_transaction(mode='IMMEDIATE') as conn:
+            cursor = conn.cursor()
+            if production_id is not None:
+                editor = _detail_schedule_editor(cursor, workplace, production_id)
+                if not editor:
+                    raise ValueError('수정 가능한 생산계획을 찾을 수 없습니다.')
+                schedule_id = editor['row']['id']
+            row, prod = _mutable_schedule(cursor, schedule_id, workplace)
+            if production_id is not None and (not prod or prod['id'] != production_id):
+                raise ValueError('연결된 생산 기록을 확인해 주세요.')
+            product, dates, boxes, disabled, lines, note = _calendar_fields(
+                [request.form.get('production_date')] if production_id is not None else None, row['product_id'])
+            if len(dates) != 1:
+                raise ValueError('수정할 때는 날짜를 하나만 선택해 주세요.')
+            day = dates[0]
+            linked = (row['export_schedule_id'] or row['set_schedule_id'] or row['schedule_source'] not in ('manual', '', None)
+                      or (prod and (prod['export_schedule_id'] or prod['set_schedule_id'])))
+            changed = product != row['product_id'] or day != row['scheduled_date']
+            if linked and (changed or boxes != row['planned_boxes']):
+                raise ValueError('연동된 상품, 날짜, 수량은 원본 일정에서 변경해 주세요.')
+            if changed and (any(_normalize_production_status(r['status']) != '예정' for r in (row, prod) if r)
+                            or (prod and (prod['actual_boxes'] or _has_recorded_usage(cursor, prod['id'])))):
+                raise ValueError('생산 기록이 있는 일정은 상품과 날짜를 변경할 수 없습니다.')
+            if product != row['product_id'] and not _is_schedule_product_selectable(cursor, workplace, product):
+                raise ValueError('현재 작업장에서 선택할 수 없는 상품입니다.')
+            cursor.execute(
+                'UPDATE production_schedules SET product_id=?, scheduled_date=?, planned_boxes=?, '
+                'line=?, line_usage_disabled=?, note=? WHERE id=?',
+                (product, day, boxes, lines, disabled, note, schedule_id))
+            if prod:
+                prod_note = note if (prod['note'] or '') == (row['note'] or '') else prod['note']
+                cursor.execute(
+                    'UPDATE productions SET product_id=?, production_date=?, planned_boxes=?, '
+                    'line_usage_disabled=?, note=? WHERE id=?',
+                    (product, day, boxes, disabled, prod_note, prod['id']))
+                audit_log(conn, 'update', 'production', prod['id'], {
+                    'action': 'update_plan', 'schedule_id': schedule_id,
+                    'before': {k: prod[k] for k in ('product_id', 'production_date', 'planned_boxes', 'note')},
+                    'after': {'product_id': product, 'production_date': day, 'planned_boxes': boxes, 'note': prod_note},
+                })
+                if product != row['product_id']:
+                    cursor.execute('DELETE FROM production_material_usage WHERE production_id=?', (prod['id'],))
+                if product != row['product_id'] or boxes != row['planned_boxes']:
+                    _refresh_plan_materials(cursor, prod['id'], product, boxes, prod.get('entry_mode'))
+                if changed:
+                    _reconnect_export_schedule_for_replacement_production(conn, cursor, prod['id'])
+                    set_id = _link_manual_semi_schedule_to_set_schedule(cursor, schedule_id, prod['id'], product, day, workplace)
+                    if set_id:
+                        parent = cursor.execute('SELECT * FROM set_schedules WHERE id=?', (set_id,)).fetchone()
+                        if parent:
+                            _sync_set_schedule_rows(conn, cursor, dict(parent), allow_unallocated_remaining=True)
+            audit_log(conn, 'update', 'production_schedule', schedule_id, {'before': row, 'after': dict(
+                cursor.execute('SELECT * FROM production_schedules WHERE id=?', (schedule_id,)).fetchone())})
+    except ValueError as exc:
+        return _calendar_result(str(exc), 400)
+    if production_id is not None and request.accept_mimetypes.best != 'application/json':
+        return redirect(url_for('production.production_detail', production_id=production_id))
+    return _calendar_result()
+
+
 @bp.route('/schedules/add', methods=['POST'])
 @role_required('production')
 def add_schedule():
-    """Auto-generated docstring."""
     workplace = get_workplace()
     if not _has_schedule_admin_permission(workplace=workplace):
-        safe_message = json.dumps(SCHEDULE_ADMIN_PERMISSION_MESSAGE, ensure_ascii=False)
-        return f"<script>alert({safe_message});history.back();</script>", 403
-    product_id = (request.form.get('product_id') or '').strip()
-    scheduled_dates = request.form.getlist('scheduled_dates')
-    scheduled_dates = list(dict.fromkeys(d for d in scheduled_dates if d))
-    planned_boxes = request.form.get('planned_boxes')
-    production_lines = request.form.getlist('production_lines')
-    line_usage_disabled = _parse_line_usage_form(request.form)
-    production_lines_str = '' if line_usage_disabled else (','.join(production_lines) if production_lines else '')
-    note = request.form.get('note', '')
+        return _calendar_result(SCHEDULE_ADMIN_PERMISSION_MESSAGE, 403)
+    try:
+        fields = _calendar_fields()
+        _create_calendar_schedules(workplace, *fields)
+    except ValueError as exc:
+        return _calendar_result(str(exc), 400)
+    return _calendar_result()
 
-    if not product_id:
-        return "<script>alert('?곹뭹???좏깮??二쇱꽭??');history.back();</script>", 400
-    with db_transaction() as conn:
+
+def _create_calendar_schedules(workplace, product_id, scheduled_dates, planned_boxes, line_usage_disabled, production_lines_str, note):
+    with db_transaction(mode='IMMEDIATE') as conn:
         cursor = conn.cursor()
         linked_set_schedule_ids = set()
-        product_row = _is_schedule_product_selectable(cursor, workplace, product_id)
-        if not product_row:
-            return "<script>alert('?좏깮???곹뭹??李얠쓣 ???놁뒿?덈떎. ?ㅼ떆 ?좏깮??二쇱꽭??');history.back();</script>", 400
-        if not line_usage_disabled and not production_lines:
-            return "<script>alert('생산 라인을 1개 이상 선택해 주세요.');history.back();</script>", 400
-
+        if not _is_schedule_product_selectable(cursor, workplace, product_id):
+            raise ValueError('현재 작업장에서 선택할 수 없는 상품입니다.')
         for scheduled_date in scheduled_dates:
-            if scheduled_date:
-                cursor.execute(
-                    '''
-                    INSERT INTO production_schedules (product_id, scheduled_date, planned_boxes, note, status, line, line_usage_disabled, workplace)
-                    VALUES (?, ?, ?, ?, '?덉젙', ?, ?, ?)
-                ''',
-                    (product_id, scheduled_date, planned_boxes, note, production_lines_str, 1 if line_usage_disabled else 0, workplace),
-                )
-                schedule_id = cursor.lastrowid
-                cursor.execute(
-                    '''
-                    INSERT INTO productions (product_id, production_date, planned_boxes, status, note, schedule_id, workplace, line_usage_disabled)
-                    VALUES (?, ?, ?, '?덉젙', ?, ?, ?, ?)
-                ''',
-                    (product_id, scheduled_date, planned_boxes, note, schedule_id, workplace, 1 if line_usage_disabled else 0),
-                )
-                production_id = cursor.lastrowid
-                cursor.execute('UPDATE production_schedules SET production_id = ? WHERE id = ?', (production_id, schedule_id))
-                export_reconnect_result = _reconnect_export_schedule_for_replacement_production(
-                    conn, cursor, production_id
-                )
-                linked_set_schedule_id = _link_manual_semi_schedule_to_set_schedule(
-                    cursor, schedule_id, production_id, product_id, scheduled_date, workplace
-                )
-                if linked_set_schedule_id:
-                    linked_set_schedule_ids.add(int(linked_set_schedule_id))
-                audit_log(
-                    conn,
-                    'create',
-                    'production_schedule',
-                    schedule_id,
-                    {
-                        'product_id': product_id,
-                        'scheduled_date': scheduled_date,
-                        'planned_boxes': planned_boxes,
-                        'note': note,
-                        'line': production_lines_str,
-                        'line_usage_disabled': line_usage_disabled,
-                        'workplace': workplace,
-                        'production_id': production_id,
-                        'export_reconnect_result': export_reconnect_result,
-                    },
-                )
+            cursor.execute(
+                '''
+                INSERT INTO production_schedules (product_id, scheduled_date, planned_boxes, note, status, line, line_usage_disabled, workplace)
+                VALUES (?, ?, ?, ?, '예정', ?, ?, ?)
+            ''',
+                (product_id, scheduled_date, planned_boxes, note, production_lines_str, 1 if line_usage_disabled else 0, workplace),
+            )
+            schedule_id = cursor.lastrowid
+            cursor.execute(
+                '''
+                INSERT INTO productions (product_id, production_date, planned_boxes, status, note, schedule_id, workplace, line_usage_disabled)
+                VALUES (?, ?, ?, '예정', ?, ?, ?, ?)
+            ''',
+                (product_id, scheduled_date, planned_boxes, note, schedule_id, workplace, 1 if line_usage_disabled else 0),
+            )
+            production_id = cursor.lastrowid
+            cursor.execute('UPDATE production_schedules SET production_id = ? WHERE id = ?', (production_id, schedule_id))
+            export_reconnect_result = _reconnect_export_schedule_for_replacement_production(
+                conn, cursor, production_id
+            )
+            linked_set_schedule_id = _link_manual_semi_schedule_to_set_schedule(
+                cursor, schedule_id, production_id, product_id, scheduled_date, workplace
+            )
+            if linked_set_schedule_id:
+                linked_set_schedule_ids.add(int(linked_set_schedule_id))
+            audit_log(
+                conn,
+                'create',
+                'production_schedule',
+                schedule_id,
+                {
+                    'product_id': product_id,
+                    'scheduled_date': scheduled_date,
+                    'planned_boxes': planned_boxes,
+                    'note': note,
+                    'line': production_lines_str,
+                    'line_usage_disabled': line_usage_disabled,
+                    'workplace': workplace,
+                    'production_id': production_id,
+                    'export_reconnect_result': export_reconnect_result,
+                },
+            )
         for set_schedule_id in linked_set_schedule_ids:
             set_row = cursor.execute('SELECT * FROM set_schedules WHERE id = ?', (set_schedule_id,)).fetchone()
             if set_row:
                 _sync_set_schedule_rows(
                     conn, cursor, dict(set_row), allow_unallocated_remaining=True
                 )
-
-    return redirect(url_for('production.schedules'))
-
 
 @bp.route('/schedules/copy', methods=['POST'])
 @role_required('production')
@@ -6359,18 +6503,13 @@ def copy_schedule():
 @bp.route('/schedules/delete/<int:schedule_id>', methods=['POST'])
 @role_required('production')
 def delete_schedule(schedule_id):
-    """Auto-generated docstring."""
+    workplace = get_workplace()
+    if not _has_schedule_admin_permission(workplace=workplace):
+        return _calendar_result(SCHEDULE_ADMIN_PERMISSION_MESSAGE, 403)
     try:
-        with db_transaction() as conn:
+        with db_transaction(mode='IMMEDIATE') as conn:
             cursor = conn.cursor()
-            cursor.execute('SELECT * FROM production_schedules WHERE id = ?', (schedule_id,))
-            schedule_before = cursor.fetchone()
-            if not schedule_before:
-                return redirect(request.referrer or url_for('production.schedules'))
-
-            if _normalize_production_status(schedule_before['status']) == '?꾨즺':
-                pass
-
+            schedule_before, _ = _mutable_schedule(cursor, schedule_id, workplace)
             row = schedule_before
             export_schedule_before = None
             set_schedule_before = None
@@ -6397,62 +6536,6 @@ def delete_schedule(schedule_id):
 
             if row and row['production_id']:
                 _delete_production_record(conn, int(row['production_id']), session.get('user_id'))
-                row = dict(row)
-                row['production_id'] = None
-
-            if row and row['production_id']:
-                production_id = row['production_id']
-                cursor.execute('SELECT status FROM productions WHERE id = ?', (production_id,))
-                prod = cursor.fetchone()
-
-                if prod and _normalize_production_status(prod['status']) == '?꾨즺':
-                    cursor.execute(
-                        '''
-                        SELECT pmu.actual_quantity, pmu.material_id,
-                               pmu.raw_material_id, pmu.raw_material_name
-                        FROM production_material_usage pmu
-                        WHERE pmu.production_id = ? AND pmu.actual_quantity > 0
-                    ''',
-                        (production_id,),
-                    )
-                    usages = cursor.fetchall()
-                    legacy_material_rollbacks = []
-
-                    for usage in usages:
-                        actual_qty = usage['actual_quantity']
-                        material_id = usage['material_id']
-                        raw_material_id = usage['raw_material_id']
-                        raw_material_name = usage['raw_material_name']
-
-                        if raw_material_name and not material_id:
-                            rm_id = raw_material_id
-                            if not rm_id:
-                                cursor.execute('SELECT id FROM raw_materials WHERE name = ?', (raw_material_name,))
-                                r = cursor.fetchone()
-                                rm_id = r['id'] if r else None
-                            if rm_id:
-                                cursor.execute(
-                                    '''
-                                    UPDATE raw_materials
-                                    SET current_stock = current_stock + ?,
-                                        used_quantity = MAX(0, used_quantity - ?)
-                                    WHERE id = ?
-                                ''',
-                                    (actual_qty, actual_qty, rm_id),
-                                )
-                        elif material_id:
-                            legacy_material_rollbacks.append((material_id, actual_qty))
-
-                    touched = _rollback_material_lot_usage_for_production(cursor, production_id, 'schedule_delete')
-                    for mid in touched:
-                        _sync_material_stock_with_lots(conn, mid)
-                    if not touched:
-                        for mat_id, qty in legacy_material_rollbacks:
-                            cursor.execute('UPDATE materials SET current_stock = current_stock + ? WHERE id = ?', (qty, mat_id))
-
-                cursor.execute('DELETE FROM production_material_usage WHERE production_id = ?', (production_id,))
-                cursor.execute('DELETE FROM productions WHERE id = ?', (production_id,))
-
             cursor.execute('DELETE FROM production_schedules WHERE id = ?', (schedule_id,))
 
             sync_result = None
@@ -6535,9 +6618,19 @@ def delete_schedule(schedule_id):
                 },
             )
 
-        return redirect(request.referrer or url_for('production.schedules'))
+        return _calendar_result()
     except ValueError as exc:
-        return _schedule_error_response(str(exc), view=request.args.get('view') or request.form.get('view') or 'calendar')
+        return _calendar_result(str(exc), 400)
+
+
+def _check_note_snapshot(row, original):
+    if original is None:
+        return
+    current = _normalize_schedule_special_note_payload(row)
+    if not isinstance(original, dict) or any(
+        original.get(key) != current[key] for key in ('note_date', 'note_color', 'title', 'content', 'updated_at')
+    ):
+        raise ValueError('다른 사용자가 변경했습니다. 새로고침 후 다시 확인해 주세요.')
 
 
 @bp.route('/schedules/special-notes/save', methods=['POST'])
@@ -6547,20 +6640,24 @@ def save_schedule_special_note():
         payload = request.get_json(silent=True) or request.form
         workplace = get_workplace()
         _require_schedule_admin_permission(workplace)
+        if payload.get('workplace', workplace) != workplace:
+            raise ValueError('작업장이 변경되었습니다. 새로고침 후 다시 확인해 주세요.')
         note_id = int(payload.get('note_id') or 0)
+        if note_id < 0:
+            raise ValueError('특이사항 번호를 확인해 주세요.')
         title = str(payload.get('title') or '').strip()
         content = str(payload.get('content') or '').strip()
         note_color = _normalize_schedule_special_note_color(payload.get('note_color'))
-        dates = _parse_schedule_special_note_dates(payload.get('dates') or request.form.getlist('dates'))
+        dates = _parse_calendar_dates(payload.get('dates') if request.is_json else request.form.getlist('dates'))
         if not title:
             raise ValueError('특이사항 제목을 입력해 주세요.')
-        if not content:
-            raise ValueError('특이사항 내용을 입력해 주세요.')
+        if note_id > 0 and len(dates) > 1:
+            raise ValueError('수정할 때는 날짜를 하나만 선택해 주세요.')
         if note_id <= 0 and not dates:
             raise ValueError('등록 날짜를 선택해 주세요.')
 
         user_name = str((session.get('user') or {}).get('name') or (session.get('user') or {}).get('username') or '').strip()
-        with db_transaction() as conn:
+        with db_transaction(mode='IMMEDIATE') as conn:
             cursor = conn.cursor()
             if note_id > 0:
                 row = cursor.execute(
@@ -6569,6 +6666,7 @@ def save_schedule_special_note():
                 ).fetchone()
                 if not row:
                     raise ValueError('수정할 특이사항을 찾을 수 없습니다.')
+                _check_note_snapshot(row, payload.get('original'))
                 target_date = dates[0] if dates else str(row['note_date'] or '').strip()
                 cursor.execute(
                     '''
@@ -6607,7 +6705,10 @@ def save_schedule_special_note():
                         created_id,
                         {'note_date': note_date, 'note_color': note_color, 'title': title, 'content': content},
                     )
-        return jsonify({'ok': True, 'ids': saved_ids})
+            saved = [_normalize_schedule_special_note_payload(cursor.execute(
+                'SELECT * FROM schedule_special_notes WHERE id=? AND workplace=?', (key, workplace)
+            ).fetchone()) for key in saved_ids]
+        return jsonify({'ok': True, 'ids': saved_ids, 'notes': saved})
     except ValueError as exc:
         return jsonify({'ok': False, 'message': str(exc)}), 400
 
@@ -6617,7 +6718,9 @@ def save_schedule_special_note():
 def delete_schedule_special_note(note_id):
     try:
         workplace = get_workplace()
-        with db_transaction() as conn:
+        _require_schedule_admin_permission(workplace)
+        payload = request.get_json(silent=True) or {}
+        with db_transaction(mode='IMMEDIATE') as conn:
             cursor = conn.cursor()
             row = cursor.execute(
                 'SELECT * FROM schedule_special_notes WHERE id = ? AND workplace = ?',
@@ -6625,6 +6728,7 @@ def delete_schedule_special_note(note_id):
             ).fetchone()
             if not row:
                 raise ValueError('삭제할 특이사항을 찾을 수 없습니다.')
+            _check_note_snapshot(row, payload.get('original'))
             cursor.execute('DELETE FROM schedule_special_notes WHERE id = ? AND workplace = ?', (note_id, workplace))
             audit_log(conn, 'delete', 'schedule_special_note', note_id, {'before': dict(row)})
         return jsonify({'ok': True})
@@ -6708,68 +6812,13 @@ def schedule_detail(date):
 @bp.route('/schedules/<date>/add', methods=['POST'])
 @role_required('production')
 def add_schedule_to_date(date):
-    """Auto-generated docstring."""
     workplace = get_workplace()
     if not _has_schedule_admin_permission(workplace=workplace):
-        safe_message = json.dumps(SCHEDULE_ADMIN_PERMISSION_MESSAGE, ensure_ascii=False)
-        return f"<script>alert({safe_message});history.back();</script>", 403
-    product_id = (request.form.get('product_id') or '').strip()
-    planned_boxes = request.form.get('planned_boxes')
-    production_lines = request.form.getlist('production_lines')
-    line_usage_disabled = _parse_line_usage_form(request.form)
-    production_lines_str = '' if line_usage_disabled else (','.join(production_lines) if production_lines else '')
-
-    if not product_id:
-        return "<script>alert('?곹뭹???좏깮??二쇱꽭??');history.back();</script>", 400
-    with db_transaction() as conn:
-        cursor = conn.cursor()
-        if not _is_schedule_product_selectable(cursor, workplace, product_id):
-            return "<script>alert('?좏깮???곹뭹??李얠쓣 ???놁뒿?덈떎. ?ㅼ떆 ?좏깮??二쇱꽭??');history.back();</script>", 400
-        if not line_usage_disabled and not production_lines:
-            return "<script>alert('생산 라인을 1개 이상 선택해 주세요.');history.back();</script>", 400
-
-        cursor.execute(
-            '''
-            INSERT INTO production_schedules (product_id, scheduled_date, planned_boxes, status, line, line_usage_disabled, workplace)
-            VALUES (?, ?, ?, '?덉젙', ?, ?, ?)
-        ''',
-            (product_id, date, planned_boxes, production_lines_str, 1 if line_usage_disabled else 0, workplace),
-        )
-        schedule_id = cursor.lastrowid
-        cursor.execute(
-            '''
-            INSERT INTO productions (product_id, production_date, planned_boxes, status, schedule_id, workplace, line_usage_disabled)
-            VALUES (?, ?, ?, '?덉젙', ?, ?, ?)
-        ''',
-            (product_id, date, planned_boxes, schedule_id, workplace, 1 if line_usage_disabled else 0),
-        )
-        production_id = cursor.lastrowid
-        cursor.execute('UPDATE production_schedules SET production_id = ? WHERE id = ?', (production_id, schedule_id))
-        linked_set_schedule_id = _link_manual_semi_schedule_to_set_schedule(
-            cursor, schedule_id, production_id, product_id, date, workplace
-        )
-        audit_log(
-            conn,
-            'create',
-            'production_schedule',
-            schedule_id,
-            {
-                'product_id': product_id,
-                'scheduled_date': date,
-                'planned_boxes': planned_boxes,
-                'line': production_lines_str,
-                'line_usage_disabled': line_usage_disabled,
-                'workplace': workplace,
-                'production_id': production_id,
-            },
-        )
-        if linked_set_schedule_id:
-            set_row = cursor.execute('SELECT * FROM set_schedules WHERE id = ?', (linked_set_schedule_id,)).fetchone()
-            if set_row:
-                _sync_set_schedule_rows(
-                    conn, cursor, dict(set_row), allow_unallocated_remaining=True
-                )
-
+        return _calendar_result(SCHEDULE_ADMIN_PERMISSION_MESSAGE, 403)
+    try:
+        _create_calendar_schedules(workplace, *_calendar_fields([date]))
+    except ValueError as exc:
+        return _calendar_result(str(exc), 400)
     return redirect(url_for('production.schedule_detail', date=date))
 
 
@@ -8125,7 +8174,7 @@ def add_production():
             }
             for p in products
         ]
-        products_json = json.dumps(products_list, ensure_ascii=False)
+        products_json = json.dumps(products_list, ensure_ascii=False).replace('<', '\\u003c')
 
         bom_raw_data = {}
         for row in bom_raw:
@@ -9974,13 +10023,20 @@ def production_detail(production_id):
         production_id=production_id,
     )
 
+    plan_editor = None
+    if has_workplace_access and production['status'] != done_status:
+        plan_editor = _detail_schedule_editor(cursor, viewer_workplace, production_id)
+
     conn_context.__exit__(None, None, None)
 
     return render_template(
         'production_detail.html',
         user=session['user'],
         production=production,
-        auto_open_plan_edit=request.args.get('plan_edit') == '1',
+        plan_editor=plan_editor,
+        can_manage_schedule=bool(plan_editor),
+        current_workplace=viewer_workplace,
+        auto_open_plan_edit=bool(plan_editor) and request.args.get('plan_edit') == '1',
         viewer_workplace=viewer_workplace,
         has_workplace_access=has_workplace_access,
         material_usage=material_usage,
@@ -10013,210 +10069,10 @@ def production_detail(production_id):
 @bp.route('/production/<int:production_id>/edit', methods=['GET', 'POST'])
 @role_required('production')
 def edit_production_plan(production_id):
-    conn_context = db_connection()
-    conn = conn_context.__enter__()
-    cursor = conn.cursor()
-
-    cursor.execute(
-        '''
-        SELECT pr.*, p.name as product_name,
-               COALESCE(ps.line, '') as line,
-               COALESCE(ps.line_usage_disabled, pr.line_usage_disabled, 0) as schedule_line_usage_disabled
-        FROM productions pr
-        LEFT JOIN products p ON p.id = pr.product_id
-        LEFT JOIN production_schedules ps ON ps.id = pr.schedule_id
-        WHERE pr.id = ?
-        ''',
-        (production_id,),
-    )
-    production = cursor.fetchone()
-
-    if not production:
-        conn.close()
-        return redirect(url_for('production.production_list'))
-
-    production = dict(production)
-    production['status'] = _normalize_production_status(production.get('status'))
-    done_status = _normalize_production_status('\uC644\uB8CC')
-    current_workplace = (get_workplace() or session.get('workplace') or '').strip()
-    production_workplace = _get_effective_production_workplace(cursor, production)
-    if not _has_production_workplace_access(current_workplace, production_workplace):
-        conn_context.__exit__(None, None, None)
-        return redirect(url_for('production.production_detail', production_id=production_id))
-
-    if production['status'] == done_status:
-        conn.close()
-        return redirect(url_for('production.production_detail', production_id=production_id))
-
-    if request.method == 'POST':
-        production_date = (request.form.get('production_date') or '').strip()
-        planned_boxes_raw = (request.form.get('planned_boxes') or '').strip()
-        note = (request.form.get('note') or '').strip()
-        production_lines = [item.strip() for item in request.form.getlist('production_lines') if item.strip()]
-        line_usage_disabled = _parse_line_usage_form(request.form)
-        production_lines_str = '' if line_usage_disabled else ','.join(dict.fromkeys(production_lines))
-
-        if not production_date or not planned_boxes_raw:
-            conn.close()
-            return "<script>alert('?앹궛?쇨낵 怨꾪쉷 ?앹궛 諛뺤뒪 ?섎? ?낅젰?댁＜?몄슂.');history.back();</script>", 400
-
-        if not line_usage_disabled and not production_lines:
-            conn.close()
-            return "<script>alert('?앹궛 ?쇱씤???섎굹 ?댁긽 ?좏깮?댁＜?몄슂.');history.back();</script>", 400
-
-        try:
-            planned_boxes = float(planned_boxes_raw)
-        except ValueError:
-            conn.close()
-            return "<script>alert('怨꾪쉷 ?앹궛 諛뺤뒪 ?섎? ?レ옄濡??낅젰?댁＜?몄슂.');history.back();</script>", 400
-
-        if planned_boxes <= 0:
-            conn.close()
-            return "<script>alert('怨꾪쉷 ?앹궛 諛뺤뒪 ?섎뒗 0蹂대떎 而ㅼ빞 ?⑸땲??');history.back();</script>", 400
-
-        before_production = dict(production)
-
-        cursor.execute(
-            '''
-            UPDATE productions
-            SET production_date = ?,
-                planned_boxes = ?,
-                note = ?,
-                line_usage_disabled = ?
-            WHERE id = ?
-            ''',
-            (production_date, planned_boxes, note, 1 if line_usage_disabled else 0, production_id),
-        )
-
-        schedule_before = None
-        if production.get('schedule_id'):
-            cursor.execute('SELECT * FROM production_schedules WHERE id = ?', (production['schedule_id'],))
-            schedule_row = cursor.fetchone()
-            if schedule_row:
-                schedule_before = dict(schedule_row)
-                cursor.execute(
-                    '''
-                    UPDATE production_schedules
-                    SET scheduled_date = ?,
-                        planned_boxes = ?,
-                        note = ?,
-                        line = ?,
-                        line_usage_disabled = ?
-                    WHERE id = ?
-                    ''',
-                    (production_date, planned_boxes, note, production_lines_str, 1 if line_usage_disabled else 0, production['schedule_id']),
-                )
-
-        cursor.execute(
-            '''
-            SELECT b.product_id, b.material_id, b.component_product_id, b.quantity_per_box,
-                   COALESCE(m.category, '') AS material_category,
-                   COALESCE(p.selected_silica_material_id, 0) AS selected_silica_material_id,
-                   COALESCE(p.selected_pouch_material_id, 0) AS selected_pouch_material_id
-            FROM bom b
-            LEFT JOIN materials m ON m.id = b.material_id
-            LEFT JOIN products p ON p.id = b.product_id
-            WHERE b.product_id = ?
-              AND (b.material_id IS NOT NULL OR b.component_product_id IS NOT NULL)
-            ''',
-            (production['product_id'],),
-        )
-        bom_rows = cursor.fetchall()
-        variant_groups = (
-            _get_register_variant_groups(cursor, production_id, bom_rows)
-            if _is_register_entry_mode(production.get('entry_mode')) else {}
-        )
-        for bom in _filter_selected_variant_bom_rows(bom_rows, _register_variant_selections(variant_groups)):
-            expected_qty = math.ceil(float(bom['quantity_per_box'] or 0) * planned_boxes * 100) / 100
-            if bom.get('material_id'):
-                cursor.execute(
-                    '''
-                    UPDATE production_material_usage
-                    SET expected_quantity = ?
-                    WHERE production_id = ?
-                      AND material_id = ?
-                    ''',
-                    (expected_qty, production_id, bom['material_id']),
-                )
-            elif bom.get('component_product_id'):
-                cursor.execute(
-                    '''
-                    UPDATE production_material_usage
-                    SET expected_quantity = ?
-                    WHERE production_id = ?
-                      AND component_product_id = ?
-                    ''',
-                    (expected_qty, production_id, bom['component_product_id']),
-                )
-            if cursor.rowcount:
-                continue
-            cursor.execute(
-                '''
-                INSERT INTO production_material_usage
-                (production_id, material_id, component_product_id, raw_material_name, expected_quantity)
-                VALUES (?, ?, ?, NULL, ?)
-                ''',
-                (
-                    production_id,
-                    bom.get('material_id'),
-                    bom.get('component_product_id'),
-                    expected_qty,
-                ),
-            )
-
-        audit_log(
-            conn,
-            'update',
-            'production',
-            production_id,
-            {
-                'action': 'update_plan',
-                'before': {
-                    'production_date': before_production.get('production_date'),
-                    'planned_boxes': before_production.get('planned_boxes'),
-                    'note': before_production.get('note'),
-                    'line': before_production.get('line'),
-                },
-                'after': {
-                    'production_date': production_date,
-                    'planned_boxes': planned_boxes,
-                    'note': note,
-                    'line': production_lines_str,
-                    'line_usage_disabled': line_usage_disabled,
-                },
-            },
-        )
-
-        if production.get('schedule_id') and schedule_before:
-            audit_log(
-                conn,
-                'update',
-                'production_schedule',
-                production['schedule_id'],
-                {
-                    'action': 'sync_from_production_plan_edit',
-                    'before': {
-                        'scheduled_date': schedule_before.get('scheduled_date'),
-                        'planned_boxes': schedule_before.get('planned_boxes'),
-                        'note': schedule_before.get('note'),
-                    },
-                    'after': {
-                        'scheduled_date': production_date,
-                        'planned_boxes': planned_boxes,
-                        'note': note,
-                        'line': production_lines_str,
-                    },
-                    'production_id': production_id,
-                },
-            )
-
-        _resync_export_schedule_for_production(conn, cursor, production_id, preserve_current_plan=True)
-        conn.commit()
-        conn.close()
-        return redirect(url_for('production.production_detail', production_id=production_id))
-
-    conn_context.__exit__(None, None, None)
-    return render_template('production_edit.html', user=session['user'], production=production)
+    if request.method == 'GET':
+        return redirect(url_for('production.production_detail', production_id=production_id, plan_edit=1))
+    # Older detail forms submit a production ID and a single production_date.
+    return _save_schedule_edit(production_id=production_id)
 
 
 @bp.route('/production/<int:production_id>/enable-register-mode', methods=['POST'])

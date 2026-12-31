@@ -81,16 +81,14 @@ html[data-theme=dark] .pc-job[data-state=planned]{--state:#66aaff}
 #pc-shell .pc-job a:hover{border-color:var(--pc-blue)}
 .pc-job a>strong{display:block;margin:5px 0;line-height:1.35;letter-spacing:-.55px;word-break:keep-all;text-wrap:balance}
 .pc-labels{gap:4px;flex-wrap:wrap;min-height:22px}
-.pc-job:has(.pc-delete) .pc-labels{padding-right:24px}
+.pc-job:has(.pc-edit) .pc-labels{padding-right:29px}
 .pc-labels :is(b,span){border-radius:12px;background:#174578;color:#e8f5ff;padding:1px 7px;font-size:11px}
 .pc-labels b{background:var(--badge);color:white;font-size:12px;border-radius:5px;padding:2px 7px}
 .pc-qty{background:color-mix(in srgb,var(--state) 17%,var(--pc-cell));justify-content:flex-end;padding:4px 6px;gap:4px;flex-wrap:wrap;border-radius:6px;font-size:13px}
 .pc-qty strong{margin-right:auto}
 .pc-qty span{background:#174373;color:#fff;border:1px solid #3576bb;border-radius:4px;font-size:11px;padding:0 4px}
-#pc-shell .pc-delete{position:absolute;top:5px;right:5px;min-height:22px;padding:0;width:22px;font-size:15px}
-#pc-shell .pc-delete:hover{color:var(--pc-red)}
-#pc-shell :is([hidden],.pc-new,.pc-top span,.pc-qty small,.pc-date p){display:none}
-#pc-shell .pc-new:focus-visible{display:flex}
+#pc-shell .pc-edit{position:absolute;top:5px;right:5px;min-height:26px;padding:0;width:26px;display:grid;place-items:center;color:var(--pc-blue)}
+#pc-shell :is([hidden],.pc-top span,.pc-qty small,.pc-date p){display:none}
 #pc-empty,.pc-date p{text-align:center;font-size:14px;padding:15px}
 
 @media(min-width:1200px) and (max-width:1400px){
@@ -121,9 +119,7 @@ html[data-theme=dark] .pc-job[data-state=planned]{--state:#66aaff}
     #pc-shell .pc-date{min-height:0}
     #pc-shell .pc-top button span,#pc-shell .pc-qty small{display:inline;font-size:14px}
     #pc-shell .pc-job a{font-size:15px;padding:8px}
-    #pc-shell .pc-delete{top:9px;right:8px}
-    #pc-shell .pc-date:has(.pc-new):not(:has(.pc-job)) .pc-new{display:flex;margin-left:auto}
-    .pc-date:has(.pc-new):not(:has(.pc-job,.pc-notes button)) .pc-top{float:left}
+    #pc-shell .pc-edit{top:9px;right:8px}
     #pc-shell .pc-top{gap:8px}
 }
 @media(max-width:760px){
@@ -148,10 +144,10 @@ html[data-theme=dark] .pc-job[data-state=planned]{--state:#66aaff}
 #pc-shell :is([data-mode=day],[data-mode=list]) .pc-top{float:none;justify-content:start;gap:10px}
 #pc-shell :is([data-mode=day],[data-mode=list]) :is(.pc-top span,.pc-qty small){display:inline;font-size:14px}
 #pc-shell :is([data-mode=day],[data-mode=list]) .pc-job a{font-size:16px}
-#pc-shell [data-mode=day] :is(.pc-date p,.pc-new){display:block;margin:10px auto}
+#pc-shell [data-mode=day] .pc-date p{display:block;margin:10px auto}
 @media(min-width:961px){
     #pc-shell :is([data-mode=day],[data-mode=list]) .pc-job a{display:grid;grid-template-columns:23% 1fr 37%;padding:10px 44px 10px 12px}
-    #pc-shell :is([data-mode=day],[data-mode=list]) .pc-delete{top:calc(50% - 12px);right:9px}
+    #pc-shell :is([data-mode=day],[data-mode=list]) .pc-edit{top:calc(50% - 12px);right:9px}
 }
 html[data-theme=light] #pc-shell :is(.pc-notes .note-color-rose,.pc-top .tag-holiday){background:#ffe0ea;color:#8c1840;border-color:#ee9eb3}
 html[data-theme=light] #pc-shell :is(.pc-notes .note-color-amber,.pc-top .tag-overtime){background:#fff1d7;color:#8d4c00;border-color:#dfa650}
@@ -176,6 +172,9 @@ html[data-theme=light] #pc-shell .pc-notes .note-color-blue{background:#e2efff;c
 }
 @media print{
     .schedule-workspace,#pc-shell{display:block}
-    #pc-shell .no-print{display:none}
+    #pc-shell .no-print,#pc-shell .pc-job .pc-edit,#pc-shell .pc-top button.pc-new{display:none}
     .pc-date{break-inside:avoid}
 }
+
+#pc-shell .pc-top button.pc-new{margin-left:auto;width:26px;background:var(--pc-head);color:var(--pc-blue);border-radius:8px;font-size:17px}
+#pc-shell .pc-top button.pc-new:hover,#pc-shell .pc-edit:hover{background:#1264b7;color:white}

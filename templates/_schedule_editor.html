@@ -1,0 +1,52 @@
+{% if can_manage_schedule %}
+<dialog id="scheduleEditor" aria-labelledby="se-title">
+    <form id="scheduleForm">
+        <div class="se-bar">
+            <strong id="se-title">스케줄 추가</strong>
+            <span>{{ current_workplace }}</span>
+            <button type="button" id="se-close" aria-label="닫기">×</button>
+        </div>
+        <div class="se-body">
+            <div class="se-panel">
+                <div class="se-row"><label for="se-search">생산 상품</label><small id="se-count"></small></div>
+                <div id="se-product" aria-live="polite">상품을 선택해 주세요</div>
+                <div id="se-picker">
+                    <input type="search" id="se-search" placeholder="상품명 · 코드 · 분류 검색" autocomplete="off">
+                    <div id="se-items"></div>
+                </div>
+                <div id="se-hint" hidden></div>
+                <label for="se-memo">비고 <small>선택</small></label>
+                <textarea id="se-memo" name="note" rows="3" placeholder="이 일정에 필요한 작업 내용을 남겨 주세요"></textarea>
+                <button type="button" id="se-note">선택한 날짜에 특이사항 등록 ↗</button>
+            </div>
+            <div class="se-panel">
+                <div class="se-row"><b>생산 예정일</b><label id="se-multi"><input type="checkbox" id="se-many"> 여러 날짜 선택</label></div>
+                <div id="se-calendar">
+                    <div class="se-row">
+                        <button type="button" id="se-prev" aria-label="이전 달">‹</button>
+                        <b id="se-month"></b>
+                        <button type="button" id="se-next" aria-label="다음 달">›</button>
+                    </div>
+                    <div id="se-days"></div>
+                </div>
+                <div id="se-dates"></div>
+                <div class="se-row"><label for="se-qty">하루 계획 수량</label><input id="se-qty" name="planned_boxes" type="number" min="1" required placeholder="수량 입력"><b id="se-unit">박스</b></div>
+                <div class="se-row"><b>생산 라인 <small>복수 선택</small></b><label><input type="checkbox" name="line_usage_disabled" value="1" id="se-none"> 라인 사용 안 함</label></div>
+                <div id="se-lines">
+                    {% for n in range(1,13) %}
+                    <label><input type="checkbox" name="production_lines" value="{{ n }}"><span>{{ n }}</span></label>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        <div class="se-bar">
+            <button id="se-delete" type="button" hidden>일정 삭제</button>
+            <div id="se-total" aria-live="polite"></div>
+            <div id="se-error" role="alert"></div>
+            <button id="se-cancel" type="button">취소</button>
+            <button id="se-save" type="submit">일정 등록</button>
+        </div>
+    </form>
+</dialog>
+<script defer src="/static/schedule-editor.js"></script>
+{% endif %}

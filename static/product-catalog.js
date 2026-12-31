@@ -26,26 +26,42 @@
     }
     let selected = url.searchParams.get('category') || '';
     if (selected && options.get(selected)?.hidden !== false) selected = '';
-    status.value = url.searchParams.get('status') || '';
-    if (status.selectedIndex < 0) status.selectedIndex = 0;
+    const filters = {
+        '': () => true,
+        bom: data => data.bom === '0',
+        raw: data => data.raw === '1',
+        spec: data => data.spec === '0',
+        variant: data => Number(data.variant) > 0,
+    };
+    let active = url.searchParams.get('status') || '';
+    if (!Object.hasOwn(filters, active)) active = '';
 
     function filter() {
         const terms = normalize(search.value).split(',').filter(Boolean);
         const counts = new Map();
+        const totals = Object.fromEntries(Object.keys(filters).map(key => [key, 0]));
         let total = 0;
         let shown = 0;
         for (const {row, category, text} of records) {
             const data = row.dataset;
-            const matches = terms.every(term => text.includes(term)) &&
-                (status.value !== 'bom' || data.bom === '0') &&
-                (status.value !== 'spec' || data.spec === '0') &&
-                (status.value !== 'variant' || Number(data.variant) > 0);
+            const found = terms.every(term => text.includes(term));
+            if (found && (!selected || selected === category)) {
+                for (const key of Object.keys(filters)) {
+                    if (filters[key](data)) totals[key]++;
+                }
+            }
+            const matches = found && filters[active](data);
             if (matches) {
                 counts.set(category, (counts.get(category) || 0) + 1);
                 total++;
             }
             row.hidden = !matches || Boolean(selected && selected !== category);
             if (!row.hidden) shown++;
+        }
+        for (const button of status.children) {
+            const key = button.dataset.status;
+            button.setAttribute('aria-pressed', String(key === active));
+            button.querySelector('b').textContent = totals[key];
         }
         for (const [key, button] of options) {
             button.setAttribute('aria-pressed', String(key === selected));
@@ -61,7 +77,7 @@
         const params = new URLSearchParams();
         if (search.value.trim()) params.set('search', search.value.trim());
         if (selected) params.set('category', selected);
-        if (status.value) params.set('status', status.value);
+        if (active) params.set('status', active);
         const current = location.pathname + (params.size ? '?' + params : '');
         if (current !== location.pathname + location.search) history.replaceState(null, '', current);
         params.set('product_ui', 'classic');
@@ -77,9 +93,14 @@
         filter();
     });
     search.addEventListener('input', filter);
-    status.addEventListener('change', filter);
+    status.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        active = button.dataset.status === active ? '' : button.dataset.status;
+        filter();
+    });
     document.getElementById('catalogReset').onclick = () => {
-        selected = search.value = status.value = '';
+        selected = search.value = active = '';
         filter();
         search.focus();
     };
@@ -104,8 +125,7 @@
         for (const name of ['box_quantity','sheets_per_pack','cuts_per_sheet']) {
             showField(fields[name], !finished);
         }
-        showField(fields.sok_per_box, editing && !finished);
-        showField(fields.expiry_months, editing);
+        showField(fields.sok_per_box, !finished);
     }
     function openForm(button) {
         form.reset();

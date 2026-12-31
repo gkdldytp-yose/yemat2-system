@@ -1,0 +1,44 @@
+<dialog id="statsDetailModal" aria-labelledby="sh-title" data-start="{{ month_start.isoformat() }}" data-end="{{ month_end.isoformat() }}">
+    <div class="sh-frame">
+        <div class="sh-top">
+            <div><small>{{ current_workplace }} · 완료 생산</small><h2 id="sh-title">상품별 생산 이력</h2></div>
+            <button id="sh-close" aria-label="닫기">×</button>
+        </div>
+        <div id="sh-picker">
+            <div class="sh-line">
+                <input type="search" id="statsDetailProductSearch" aria-label="상품 검색" placeholder="상품명 또는 코드 검색 · 여러 단어는 공백으로 구분" autocomplete="off">
+                <select id="sh-order" aria-label="상품 정렬"><option value="recent">최근 생산순</option><option value="name">상품명순</option></select>
+                <button id="sh-back">이력으로 돌아가기</button>
+            </div>
+            <div class="sh-line"><strong id="sh-count" role="status"></strong><small>상품을 선택하면 설정한 기간의 이력이 열립니다.</small></div>
+        </div>
+        <div id="sh-selection" class="sh-line">
+            <strong id="statsDetailProductName"></strong>
+            <button id="sh-change">상품 변경</button>
+        </div>
+        <div class="sh-line sh-dates">
+            <label for="statsDetailDateFrom">조회 기간</label>
+            <div class="sh-range">
+                <input type="date" aria-label="시작일" id="statsDetailDateFrom"> ~
+                <input type="date" aria-label="종료일" id="statsDetailDateTo">
+            </div>
+            <button data-period="month">{{ month_start.month }}월</button>
+            <button data-period="quarter" title="선택 월과 직전 두 달">{{ month_start.month }}월까지 3개월</button>
+            <button data-period="latest">최근 생산 월</button>
+            <button id="sh-apply">조회</button>
+        </div>
+        <div id="statsDetailProductResults" class="sh-scroll"></div>
+        <div id="sh-tools" class="sh-line">
+            <input type="search" id="sh-query" aria-label="생산 이력 내 검색" placeholder="생산번호 · 원초 · 자호 · 소비기한" autocomplete="off">
+            <select id="sh-sort" aria-label="이력 정렬">
+                <option value="desc">최신순</option><option value="asc">오래된순</option>
+                <option value="qty">생산량 높은순</option><option value="yield">수율 높은순</option>
+            </select>
+            <button id="sh-reset">검색 초기화</button>
+            <div class="sh-totals" role="status"><span id="statsDetailCount"></span><b id="statsDetailBoxes"></b></div>
+        </div>
+        <div id="statsDetailContent" class="sh-scroll"></div>
+    </div>
+</dialog>
+<script id="sh-products" type="application/json">{{ stats_products|tojson }}</script>
+<script defer src="/static/schedule-history.js"></script>

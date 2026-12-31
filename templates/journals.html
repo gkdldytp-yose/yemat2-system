@@ -1,723 +1,188 @@
 {% extends "base.html" %}
-{% block title %}일지관리{% endblock %}
-{% block extra_css %}
-<link rel="stylesheet" href="/static/css/journals.css">
-{% endblock %}
+{% block title %}일지관리 · {{ tabs[tab] }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/journals.css">{% endblock %}
 {% block content %}
-<div class="journals-hero">
-    <div>
-        <h1 style="margin-bottom:.35rem;">일지관리</h1>
-        <p>생산일지, 원재료 점검표, 부재료 입출고 점검표, 포장재 입출고 점검표를 한 곳에서 확인하고 출력할 수 있습니다.</p>
+{% macro hidden(params) %}
+    {% for k,v in params.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+{% endmacro %}
+{% macro num(value) %}{{ '{:,.4f}'.format((value or 0)|float).rstrip('0').rstrip('.') }}{% endmacro %}
+{% macro totals(values) %}
+    {% for unit, value in values.items() %}<span>{{ num(value) }} {{ unit }}</span>{% else %}–{% endfor %}
+{% endmacro %}
+{% macro actions(path) %}
+    <div class="j-actions">
+        <a href="{{ path }}" target="_blank" rel="noopener">미리보기</a>
+        <a href="{{ path }}{{ '&' if '?' in path else '?' }}autoprint=1" target="_blank" rel="noopener">출력</a>
     </div>
-    <div class="journals-help">현재 작업장 {{ current_workplace }}</div>
-    <button type="button" class="tab-btn {% if selected_tab == 'packaging' %}active{% endif %}" id="journalTabPackagingHero" onclick="switchJournalTab('packaging')">포장재 점검표</button>
-</div>
-
-<div class="journals-primary-tabs" role="tablist" aria-label="일지 종류 선택">
-    <button type="button" class="journals-primary-tab {% if selected_tab == 'production' %}active{% endif %}" id="journalTabProduction" role="tab" aria-selected="{{ 'true' if selected_tab == 'production' else 'false' }}" onclick="switchJournalTab('production')">생산일지</button>
-    <button type="button" class="journals-primary-tab {% if selected_tab == 'raw' %}active{% endif %}" id="journalTabRaw" role="tab" aria-selected="{{ 'true' if selected_tab == 'raw' else 'false' }}" onclick="switchJournalTab('raw')">원재료 점검표</button>
-    <button type="button" class="journals-primary-tab {% if selected_tab == 'material' %}active{% endif %}" id="journalTabMaterial" role="tab" aria-selected="{{ 'true' if selected_tab == 'material' else 'false' }}" onclick="switchJournalTab('material')">부재료 점검표</button>
-    <button type="button" class="journals-primary-tab {% if selected_tab == 'packaging' %}active{% endif %}" id="journalTabPackaging" role="tab" aria-selected="{{ 'true' if selected_tab == 'packaging' else 'false' }}" onclick="switchJournalTab('packaging')">포장재 점검표</button>
-</div>
-
-<div class="journals-panel">
-    <section id="journalSectionProduction" class="journals-section {% if selected_tab == 'production' %}active{% endif %}">
-        <div class="journals-actions" style="display:none;">
-            <form method="GET" action="/journals" class="journals-inline-form">
-                <input type="hidden" name="tab" value="production">
-                {% if selected_production_month %}<input type="hidden" name="production_month" value="{{ selected_production_month }}">{% endif %}
-                <input type="date" name="date_from" value="{{ date_from }}">
-                <span class="journals-help">~</span>
-                <input type="date" name="date_to" value="{{ date_to }}">
-                <button type="submit" class="btn btn-small">조회</button>
-            </form>
-            <span class="journals-help">기본값은 최근 1주일입니다.</span>
-        </div>
-        <div class="journals-calendar">
-            <div class="journals-calendar-head">
-                <div>
-                    <div class="journals-calendar-title">생산일지 날짜 선택</div>
-                    <div class="journals-help">생산 완료 이력이 있는 날짜만 선택할 수 있습니다.</div>
-                </div>
-                <div class="journals-calendar-nav">
-                    <button type="button" class="btn btn-small btn-secondary" onclick="moveJournalCalendar('production', -1)">이전</button>
-                    <div class="journals-calendar-picker">
-                        <button type="button" class="journals-calendar-label-btn" id="productionCalendarPickerBtn" onclick="toggleJournalCalendarPicker('production')">
-                            <strong id="productionCalendarLabel" style="min-width:110px;text-align:center;"></strong>
-                            <span>▼</span>
-                        </button>
-                        <div class="journals-calendar-picker-panel" id="productionCalendarPickerPanel" onclick="event.stopPropagation()">
-                            <div class="journals-calendar-picker-grid">
-                                <div>
-                                    <label class="journals-calendar-picker-label" for="productionCalendarYear">연도</label>
-                                    <select id="productionCalendarYear" class="journals-calendar-picker-select"></select>
-                                </div>
-                                <div>
-                                    <label class="journals-calendar-picker-label" for="productionCalendarMonth">월</label>
-                                    <select id="productionCalendarMonth" class="journals-calendar-picker-select"></select>
-                                </div>
-                            </div>
-                            <div class="journals-calendar-picker-actions">
-                                <button type="button" class="btn btn-small btn-secondary" onclick="closeJournalCalendarPicker('production')">닫기</button>
-                                <button type="button" class="btn btn-small" onclick="applyJournalCalendarPicker('production')">이동</button>
-                            </div>
-                        </div>
-                    </div>
-                    <button type="button" class="btn btn-small btn-secondary" onclick="moveJournalCalendar('production', 1)">다음</button>
-                    <a href="/journals?tab=production" class="btn btn-small btn-secondary">전체</a>
-                </div>
+{% endmacro %}
+{% set prod = tab == 'production' %}
+{% set raw = tab == 'raw' %}
+{% set mat = tab == 'material' %}
+{% set active = status == 'active' %}
+{% set date_label = '생산일' if prod else (('입고일' if active else '완료일') if raw else '점검일') %}
+{% set paths = {
+'production':'M5 4h14v17H5z M9 2h6v4H9z M9 11h6M9 15h6',
+'raw':'M4 20l12-12 M5 18C1 6 14 6 20 3c0 12-3 18-15 15Z',
+'material':'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z M9 14q0 3 3 3',
+'packaging':'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5'
+} %}
+<div id="journals" data-tab="{{ tab }}">
+    <header class="j-title"><h1>일지관리</h1><span>{{ current_workplace }}</span></header>
+    <nav class="j-tabs" aria-label="일지 종류">
+        {% for key,label in tabs.items() %}
+        <a href="{{ url_for('printouts.journals',tab=key) }}" {% if key == tab %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ paths[key] }}"/></svg>{{ label }}
+        </a>
+        {% endfor %}
+    </nav>
+    <div class="j-layout">
+        <aside class="j-dates">
+            <button type="button" id="dateToggle" aria-expanded="false" hidden>{{ date_label }} 선택 · 기간 변경</button>
+            <div class="j-month">
+                {% if prev_month %}<a href="{{ link(month=prev_month) }}" aria-label="이전 달">‹</a>{% endif %}
+                <form method="get">{{ hidden(base) }}{{ hidden(search) }}
+                    <input type="month" name="{{ tab }}_month" value="{{ month }}" aria-label="조회 월" required>
+                    <button type="submit">이동</button>
+                </form>
+                {% if next_month %}<a href="{{ link(month=next_month) }}" aria-label="다음 달">›</a>{% endif %}
             </div>
-            <div id="productionCalendarGrid" class="journals-calendar-grid"></div>
-        </div>
-        <div class="table-container">
-            <table class="journals-table">
-                <thead>
-                    <tr>
-                        <th>생산일</th>
-                        <th>생산번호</th>
-                        <th>상품코드</th>
-                        <th>상품명</th>
-                        <th>박스수</th>
-                        <th>출력</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in production_rows %}
-                    <tr>
-                        <td>{{ row.production_date or '' }}</td>
-                        <td><a class="journals-link" href="{{ url_for('production.production_detail', production_id=row.id) }}">PROD-{{ row.id }}</a></td>
-                        <td>{{ row.product_code or '' }}</td>
-                        <td>{{ row.product_name or '' }}</td>
-                        <td>{{ row.actual_boxes or row.planned_boxes or '' }}</td>
-                        <td style="white-space:nowrap;">
-                            <a href="/production/{{ row.id }}/print" class="btn btn-small" onclick="window.open(this.href, 'production_preview_{{ row.id }}', 'width=1100,height=820,scrollbars=yes,resizable=yes'); return false;">미리보기</a>
-                            <a href="/production/{{ row.id }}/print?autoprint=1" class="btn btn-small btn-secondary" onclick="window.open(this.href, 'production_print_{{ row.id }}', 'width=1100,height=820,scrollbars=yes,resizable=yes'); return false;">출력</a>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="6" class="journals-empty">선택한 기간에 완료된 생산일지가 없습니다.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </section>
-
-    <section id="journalSectionRaw" class="journals-section {% if selected_tab == 'raw' %}active{% endif %}">
-        <div class="journals-help" style="margin-bottom:.9rem;">원재료는 사용 중인 항목과 사용 완료된 항목을 나누어 볼 수 있습니다.</div>
-        <div class="journals-subtabs">
-            <button type="button" class="journals-subtab-btn {% if raw_status == 'active' %}active{% endif %}" id="rawSubtabActive" onclick="switchRawStatus('active')">사용중</button>
-            <button type="button" class="journals-subtab-btn {% if raw_status == 'done' %}active{% endif %}" id="rawSubtabDone" onclick="switchRawStatus('done')">사용완료</button>
-        </div>
-        <form method="GET" action="/journals" class="journals-filter-form" id="rawFilterForm">
-            <input type="hidden" name="tab" value="raw">
-            <input type="hidden" name="raw_status" id="rawFilterStatus" value="{{ raw_status }}">
-            <input type="hidden" name="raw_scope" id="rawFilterScope" value="{{ raw_scope or ('all' if raw_status == 'active' else 'month') }}">
-            {% if raw_status == 'done' and raw_scope == 'month' and selected_raw_month %}<input type="hidden" name="raw_month" value="{{ selected_raw_month }}">{% endif %}
-            {% if raw_status == 'done' and selected_raw_date %}
-            <input type="hidden" name="raw_date" value="{{ selected_raw_date }}">
+            <div class="j-calendar" aria-label="{{ date_label }} 선택">
+                {% for label in '일월화수목금토' %}<b>{{ label }}</b>{% endfor %}
+                {% for d in month_days %}
+                {% set iso = month ~ '-' ~ '%02d'|format(d) %}
+                {% if not d %}<span></span>
+                {% elif counts.get(iso) %}
+                <a href="{{ link(day=iso) }}" title="{{ iso }} · {{ counts[iso] }}건" aria-label="{{ iso }} {{ counts[iso] }}건"
+                   {% if period == 'day' and iso == start %}aria-current="date"{% endif %}>{{ d }}</a>
+                {% else %}<span>{{ d }}</span>{% endif %}
+                {% endfor %}
+            </div>
+            <small class="j-legend">강조된 날짜를 선택하면 해당 일지만 보입니다.</small>
+            <div class="j-shortcuts">
+                <a href="{{ link(month=month) }}" class="{{ 'on' if period == 'month' }}">{{ month[5:]|int }}월 전체</a>
+                <a href="{{ link(date_from=week_start,date_to=today) }}" class="{{ 'on' if period == 'range' and start == week_start and end == today }}">최근 7일</a>
+                <a href="{{ link(all_dates=true) }}" class="{{ 'on' if period == 'all' }}">전체 기간</a>
+            </div>
+            <form method="get" class="j-range">
+                {{ hidden(base) }}{{ hidden(search) }}
+                <strong>{{ date_label }} 범위</strong>
+                <label>시작일 <input type="date" name="date_from" value="{{ start or week_start }}" required></label>
+                <label>종료일 <input type="date" name="date_to" value="{{ end or today }}" required></label>
+                <button type="submit">기간 조회</button>
+            </form>
+        </aside>
+        <section class="j-results">
+            {% if raw or mat %}
+            <div class="j-sub">
+                {% if raw %}
+                {% for key,label in [('active','사용 중'),('done','사용 완료')] %}
+                <a class="{{ 'on' if status == key }}" href="{{ url_for('printouts.journals',tab='raw',raw_status=key,raw_q=query or none,raw_filter=raw_filter if raw_filter not in ('all','done_date') else none) }}">{{ label }}</a>
+                {% endfor %}
+                <small>{{ '현재고가 남은 원재료 · 입고일 기준' if active else '마지막 사용 또는 처리 이력 기준' }}</small>
+                {% else %}
+                <a class="{{ 'on' if scope=='yemat' }}" href="{{ link(material_scope='yemat') }}">예맛</a>
+                <a class="{{ 'on' if scope=='sinan' }}" href="{{ link(material_scope='sinan') }}">신안</a>
+                <small>기름·소금 등 부재료의 입출고 및 잔량</small>
+                {% endif %}
+            </div>
             {% endif %}
-            <select name="raw_filter" class="journals-filter-select" aria-label="원재료 필터 기준">
-                <option value="all" {% if (raw_filter or 'all') == 'all' %}selected{% endif %}>전체</option>
-                <option value="code" {% if raw_filter == 'code' %}selected{% endif %}>코드</option>
-                <option value="car_number" {% if raw_filter == 'car_number' %}selected{% endif %}>자호</option>
-                <option value="done_date" {% if raw_filter == 'done_date' %}selected{% endif %}>완료일</option>
-                <option value="receiving_date" {% if raw_filter == 'receiving_date' %}selected{% endif %}>입고일</option>
-            </select>
-            <input
-                type="search"
-                name="raw_q"
-                value="{{ raw_query or '' }}"
-                class="journals-filter-input"
-                placeholder="선택한 필터 값 입력"
-            >
-            <div class="journals-filter-actions">
-                <button type="submit" class="btn btn-small">필터 검색</button>
-                <a href="/journals?tab=raw&raw_status={{ raw_status }}{% if raw_status == 'done' and raw_scope == 'all' %}&raw_scope=all{% endif %}{% if raw_status == 'done' and selected_raw_date %}&raw_date={{ selected_raw_date|urlencode }}{% endif %}{% if raw_status == 'done' and raw_scope == 'month' and selected_raw_month %}&raw_month={{ selected_raw_month|urlencode }}&raw_scope=month{% endif %}" class="btn btn-small btn-secondary">초기화</a>
-            </div>
-        </form>
-
-        {% if raw_status == 'done' %}
-        <div class="journals-calendar">
-            <div class="journals-calendar-head">
-                <div>
-                    <div class="journals-calendar-title">원재료 점검표 날짜 선택</div>
-                    <div class="journals-help">사용완료 이력이 있는 날짜만 선택할 수 있습니다.</div>
-                </div>
-                <div class="journals-calendar-nav">
-                    <button type="button" class="btn btn-small btn-secondary" onclick="moveJournalCalendar('raw', -1)">이전</button>
-                    <div class="journals-calendar-picker">
-                        <button type="button" class="journals-calendar-label-btn" id="rawCalendarPickerBtn" onclick="toggleJournalCalendarPicker('raw')">
-                            <strong id="rawCalendarLabel" style="min-width:110px;text-align:center;"></strong>
-                            <span>▼</span>
-                        </button>
-                        <div class="journals-calendar-picker-panel" id="rawCalendarPickerPanel" onclick="event.stopPropagation()">
-                            <div class="journals-calendar-picker-grid">
-                                <div>
-                                    <label class="journals-calendar-picker-label" for="rawCalendarYear">연도</label>
-                                    <select id="rawCalendarYear" class="journals-calendar-picker-select"></select>
-                                </div>
-                                <div>
-                                    <label class="journals-calendar-picker-label" for="rawCalendarMonth">월</label>
-                                    <select id="rawCalendarMonth" class="journals-calendar-picker-select"></select>
-                                </div>
-                            </div>
-                            <div class="journals-calendar-picker-actions">
-                                <button type="button" class="btn btn-small btn-secondary" onclick="closeJournalCalendarPicker('raw')">닫기</button>
-                                <button type="button" class="btn btn-small" onclick="applyJournalCalendarPicker('raw')">이동</button>
-                            </div>
-                        </div>
-                    </div>
-                    <button type="button" class="btn btn-small btn-secondary" onclick="moveJournalCalendar('raw', 1)">다음</button>
-                    <a href="/journals?tab=raw&raw_status=done&raw_scope=all{% if raw_filter %}&raw_filter={{ raw_filter|urlencode }}{% endif %}{% if raw_query %}&raw_q={{ raw_query|urlencode }}{% endif %}" class="btn btn-small btn-secondary">전체</a>
-                </div>
-            </div>
-            <div id="rawCalendarGrid" class="journals-calendar-grid"></div>
-        </div>
-        {% else %}
-        <div class="journals-help journals-inline-notice">
-            사용 중인 원재료 점검표는 전체 목록을 항상 보여줍니다.
-        </div>
-        {% endif %}
-        <div id="rawStatusActive" style="{% if raw_status != 'active' %}display:none;{% endif %}">
-            <div class="table-container">
-                <table class="journals-table">
-                    <thead>
-                        <tr>
-                            <th>코드</th>
-                            <th>원재료명</th>
-                            <th>입고일</th>
-                            <th>현재고</th>
-                            <th>출력</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in raw_active_items %}
-                        <tr>
-                            <td>{{ row.code or '' }}</td>
-                            <td>{{ row.name or '' }}</td>
-                            <td>{{ row.receiving_date or '' }}</td>
-                            <td>{{ "{:,.0f}".format((row.current_stock or 0)|float) }}</td>
-                            <td style="white-space:nowrap;">
-                                <a href="/raw-materials/{{ row.id }}/checksheet-preview" class="btn btn-small" onclick="window.open(this.href, 'raw_checksheet_preview_{{ row.id }}', 'width=1200,height=900,scrollbars=yes,resizable=yes'); return false;">미리보기</a>
-                                <a href="/raw-materials/{{ row.id }}/checksheet-preview?autoprint=1" class="btn btn-small btn-secondary" onclick="window.open(this.href, 'raw_checksheet_print_{{ row.id }}', 'width=1200,height=900,scrollbars=yes,resizable=yes'); return false;">출력</a>
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="5" class="journals-empty">사용 중인 원재료가 없습니다.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <div id="rawStatusDone" style="{% if raw_status != 'done' %}display:none;{% endif %}">
-            <div class="table-container">
-                <table class="journals-table">
-                    <thead>
-                        <tr>
-                            <th>코드</th>
-                            <th>원재료명</th>
-                            <th>입고일</th>
-                            <th>사용량</th>
-                            <th>출력</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in raw_done_items %}
-                        <tr>
-                            <td>{{ row.code or '' }}</td>
-                            <td>{{ row.name or '' }}</td>
-                            <td>{{ row.receiving_date or '' }}</td>
-                            <td>{{ "{:,.0f}".format((row.used_quantity or 0)|float) }}</td>
-                            <td style="white-space:nowrap;">
-                                {% if row.is_register_snapshot %}
-                                <span class="journals-help">등록 이력</span>
-                                {% else %}
-                                <a href="/raw-materials/{{ row.id }}/checksheet-preview" class="btn btn-small" onclick="window.open(this.href, 'raw_checksheet_preview_{{ row.id }}', 'width=1200,height=900,scrollbars=yes,resizable=yes'); return false;">미리보기</a>
-                                <a href="/raw-materials/{{ row.id }}/checksheet-preview?autoprint=1" class="btn btn-small btn-secondary" onclick="window.open(this.href, 'raw_checksheet_print_{{ row.id }}', 'width=1200,height=900,scrollbars=yes,resizable=yes'); return false;">출력</a>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="5" class="journals-empty">사용완료된 원재료가 없습니다.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
-
-    <section id="journalSectionMaterial" class="journals-section {% if selected_tab == 'material' %}active{% endif %}">
-        <div class="journals-actions" style="display:none;">
-            <form method="GET" action="/journals" class="journals-inline-form">
-                <input type="hidden" name="tab" value="material">
-                <input type="hidden" name="material_scope" value="{{ material_scope or 'yemat' }}">
-                {% if selected_material_month %}<input type="hidden" name="material_month" value="{{ selected_material_month }}">{% endif %}
-                <input type="date" name="date_from" value="{{ date_from }}">
-                <span class="journals-help">~</span>
-                <input type="date" name="date_to" value="{{ date_to }}">
-                <button type="submit" class="btn btn-small">조회</button>
+            {% if prod or raw %}
+            <form method="get" class="j-search">
+                {{ hidden(base) }}{{ hidden(date_params) }}
+                {% if raw %}<select name="raw_filter" aria-label="검색 기준">{% for k,v in fields.items() %}<option value="{{ k }}" {{ 'selected' if raw_filter==k }}>{{ v }}</option>{% endfor %}</select>{% endif %}
+                <input type="search" name="{{ query_key }}" value="{{ query }}" aria-label="검색어" placeholder="{{ '상품명, 상품 코드, 생산번호' if prod else '원재료명, 코드, 자호, 날짜' }}">
+                <button>검색</button>
+                {% if query or raw_filter != 'all' %}<a href="{{ link(reset=true) }}">초기화</a>{% endif %}
             </form>
-            <span class="journals-help">선택한 기간 동안 생산에 사용된 날짜 기준으로 부재료 점검표를 확인할 수 있습니다.</span>
-        </div>
-        <div class="journals-material-scopes">
-            <button type="button" class="journals-material-scope-btn {% if material_scope != 'sinan' %}active{% endif %}" id="materialSubtabYemat" onclick="switchMaterialScope('yemat')">
-                <span class="scope-badge">Y</span>
-                <span>예맛 점검표</span>
-            </button>
-            <button type="button" class="journals-material-scope-btn {% if material_scope == 'sinan' %}active{% endif %}" id="materialSubtabSinan" onclick="switchMaterialScope('sinan')">
-                <span class="scope-badge">S</span>
-                <span>신안 점검표</span>
-            </button>
-        </div>
-        <div class="journals-calendar">
-            <div class="journals-calendar-head">
-                <div>
-                    <div class="journals-calendar-title">부재료 점검표 날짜 선택</div>
-                    <div class="journals-help">선택한 작업장 기준으로 점검표 이력이 있는 날짜만 선택할 수 있습니다.</div>
+            {% endif %}
+            <div class="j-summary">
+                <div><small>{{ date_label }} 기준</small>
+                    <h2>{% if period == 'all' %}전체 기간{% elif period == 'month' %}{{ month[:4] }}년 {{ month[5:]|int }}월{% elif start == end %}{{ start }}{% else %}{{ start }} ~ {{ end }}{% endif %}</h2>
                 </div>
-                <div class="journals-calendar-nav">
-                    <button type="button" class="btn btn-small btn-secondary" onclick="moveJournalCalendar('material', -1)">이전</button>
-                    <div class="journals-calendar-picker">
-                        <button type="button" class="journals-calendar-label-btn" id="materialCalendarPickerBtn" onclick="toggleJournalCalendarPicker('material')">
-                            <strong id="materialCalendarLabel" style="min-width:110px;text-align:center;"></strong>
-                            <span>▼</span>
-                        </button>
-                        <div class="journals-calendar-picker-panel" id="materialCalendarPickerPanel" onclick="event.stopPropagation()">
-                            <div class="journals-calendar-picker-grid">
-                                <div>
-                                    <label class="journals-calendar-picker-label" for="materialCalendarYear">연도</label>
-                                    <select id="materialCalendarYear" class="journals-calendar-picker-select"></select>
-                                </div>
-                                <div>
-                                    <label class="journals-calendar-picker-label" for="materialCalendarMonth">월</label>
-                                    <select id="materialCalendarMonth" class="journals-calendar-picker-select"></select>
-                                </div>
-                            </div>
-                            <div class="journals-calendar-picker-actions">
-                                <button type="button" class="btn btn-small btn-secondary" onclick="closeJournalCalendarPicker('material')">닫기</button>
-                                <button type="button" class="btn btn-small" onclick="applyJournalCalendarPicker('material')">이동</button>
-                            </div>
-                        </div>
+                <div><small>{{ '완료 일지' if prod else ('원재료' if raw else '점검일') }}</small><strong>{{ total }}{{ '건' if prod or raw else '일' }}</strong></div>
+                {% if prod or raw %}
+                <div><small>{{ '실제 생산량' if prod else ('현재고 합계' if active else '사용량 합계') }}</small><strong>{{ num(amount) }} {{ '박스' if prod else '속' }}</strong></div>
+                {% endif %}
+            </div>
+            {% if not rows %}
+            <div class="j-empty"><strong>조건에 맞는 {{ tabs[tab] }} 내역이 없습니다.</strong>
+                {% if latest_date %}<a href="{{ link(day=latest_date) }}">최근 기록 · {{ latest_date }}</a>{% endif %}
+                {% if period != 'all' %}<a href="{{ link(all_dates=true) }}">전체 기간 보기</a>{% endif %}
+                {% if query %}<a href="{{ link(reset=true) }}">검색 초기화</a>{% endif %}
+            </div>
+            {% elif prod or raw %}
+            <table class="j-list"><thead><tr>
+                <th>{{ date_label }}</th>
+                {% if prod %}<th>생산번호</th><th>상품명 / 코드</th><th class="j-num">실적 / 계획 (박스)</th>
+                {% else %}<th>원재료명 / 코드</th><th>자호</th>{% if not active %}<th>입고일</th>{% endif %}<th class="j-num">{{ '현재고' if active else '사용량' }} (속)</th>{% endif %}
+                <th>문서</th>
+            </tr></thead>
+            <tbody>{% for row in rows %}
+                <tr><td data-label="{{ date_label }}">{{ row.journal_date or '미등록' }}</td>
+                {% if prod %}
+                    <td data-label="생산번호"><a class="j-detail" href="{{ url_for('production.production_detail',production_id=row.id) }}">{{ row.number }}</a></td>
+                    <td class="j-name">{{ row.product_name or '상품명 미등록' }}<small>{{ row.product_code or '코드 미등록' }}</small></td>
+                    <td data-label="실적 / 계획 (박스)" class="j-num">{{ num(row.actual_boxes) if row.actual_boxes is not none else '–' }} <small>/ {{ num(row.planned_boxes) if row.planned_boxes is not none else '–' }}</small></td>
+                    <td>{{ actions('/production/' ~ row.id ~ '/print') }}</td>
+                {% else %}
+                    <td class="j-name">{{ row.name or '원재료명 미등록' }}<small>{{ row.code or '코드 미등록' }}</small></td>
+                    <td data-label="자호">{{ row.car_number or '–' }}</td>
+                    {% if not active %}<td data-label="입고일">{{ row.receiving_date or '–' }}</td>{% endif %}
+                    <td data-label="{{ '현재고' if active else '사용량' }} (속)" class="j-num">{{ num(row.current_stock if active else row.used_quantity) }}</td>
+                    <td>{% if row.is_register_snapshot %}<small>등록 이력 · 출력 불가</small>{% else %}{{ actions('/raw-materials/' ~ row.id ~ '/checksheet-preview') }}{% endif %}</td>
+                {% endif %}</tr>
+            {% endfor %}</tbody></table>
+            {% else %}
+            {% for row in rows %}
+            <article class="j-sheet">
+                <div class="j-movements">
+                    <div><strong>{{ row.journal_date }}</strong><small>{{ (row.entries|length) ~ '건 기재' if mat else '입고 ' ~ (row.receipts|length) ~ '건 · 출고 ' ~ (row.issues|length) ~ '건' }}</small></div>
+                    <div><small>입고</small>{{ totals(row.incoming) }}</div>
+                    <div><small>출고</small>{{ totals(row.outgoing) }}</div>
+                    {{ actions(url_for('printouts.material_checksheet_preview',date=row.journal_date,scope=scope) if mat else url_for('printouts.packaging_checksheet_preview',date=row.journal_date)) }}
+                </div>
+                <details><summary>{{ '품목별 입출고 및 잔량' if mat else '입출고 품목 및 거래처' }}</summary>
+                {% if mat %}
+                    {% for entry in row.entries %}
+                    <div class="j-record">
+                        <div>{{ entry.name }}<small>{{ entry.code }} · 입고일 {{ entry.receiving_date or '미등록' }}</small></div>
+                        <span>기초 {{ num(entry.opening_stock) }}</span><span>입고 {{ num(entry.received_today) }}</span>
+                        <span>출고 {{ num(entry.outgoing_today) }}</span><b>잔량 {{ num(entry.closing_stock) }} {{ entry.unit }}</b>
                     </div>
-                    <button type="button" class="btn btn-small btn-secondary" onclick="moveJournalCalendar('material', 1)">다음</button>
-                    <a href="/journals?tab=material&material_scope={{ material_scope or 'yemat' }}" class="btn btn-small btn-secondary">전체</a>
-                </div>
-            </div>
-            <div id="materialCalendarGrid" class="journals-calendar-grid"></div>
-        </div>
-        <div id="materialScopeYemat" style="{% if material_scope == 'sinan' %}display:none;{% endif %}">
-            <div class="table-container">
-                <table class="journals-table">
-                    <thead>
-                        <tr>
-                            <th>일자</th>
-                            <th>사용 항목 수</th>
-                            <th>당일 출고 합계</th>
-                            <th>출력</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in material_journal_dates_yemat %}
-                        <tr>
-                            <td>{{ row.production_date or '' }}</td>
-                            <td>{{ row.item_count or 0 }}</td>
-                            <td>{{ "{:,.1f}".format((row.outgoing_total or 0)|float) }}</td>
-                            <td style="white-space:nowrap;">
-                                <a href="/materials/checksheet-preview?date={{ row.production_date|urlencode }}&scope=yemat" class="btn btn-small" onclick="window.open(this.href, 'material_checksheet_preview_yemat_{{ loop.index }}', 'width=1200,height=920,scrollbars=yes,resizable=yes'); return false;">미리보기</a>
-                                <a href="/materials/checksheet-preview?date={{ row.production_date|urlencode }}&scope=yemat&autoprint=1" class="btn btn-small btn-secondary" onclick="window.open(this.href, 'material_checksheet_print_yemat_{{ loop.index }}', 'width=1200,height=920,scrollbars=yes,resizable=yes'); return false;">출력</a>
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="4" class="journals-empty">선택한 기간에 예맛 부재료 점검표 데이터가 없습니다.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-        <div id="materialScopeSinan" style="{% if material_scope != 'sinan' %}display:none;{% endif %}">
-            <div class="table-container">
-                <table class="journals-table">
-                    <thead>
-                        <tr>
-                            <th>일자</th>
-                            <th>사용 항목 수</th>
-                            <th>당일 출고 합계</th>
-                            <th>출력</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in material_journal_dates_sinan %}
-                        <tr>
-                            <td>{{ row.production_date or '' }}</td>
-                            <td>{{ row.item_count or 0 }}</td>
-                            <td>{{ "{:,.1f}".format((row.outgoing_total or 0)|float) }}</td>
-                            <td style="white-space:nowrap;">
-                                <a href="/materials/checksheet-preview?date={{ row.production_date|urlencode }}&scope=sinan" class="btn btn-small" onclick="window.open(this.href, 'material_checksheet_preview_sinan_{{ loop.index }}', 'width=1200,height=920,scrollbars=yes,resizable=yes'); return false;">미리보기</a>
-                                <a href="/materials/checksheet-preview?date={{ row.production_date|urlencode }}&scope=sinan&autoprint=1" class="btn btn-small btn-secondary" onclick="window.open(this.href, 'material_checksheet_print_sinan_{{ loop.index }}', 'width=1200,height=920,scrollbars=yes,resizable=yes'); return false;">출력</a>
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="4" class="journals-empty">선택한 기간에 신안 부재료 점검표 데이터가 없습니다.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
-
-    <section id="journalSectionPackaging" class="journals-section {% if selected_tab == 'packaging' %}active{% endif %}">
-        <div class="journals-calendar">
-            <div class="journals-calendar-head">
-                <div>
-                    <div class="journals-calendar-title">포장재 점검표 날짜 선택</div>
-                    <div class="journals-help">포장재 입고 또는 출고 이력이 있는 날짜만 선택할 수 있습니다.</div>
-                </div>
-                <div class="journals-calendar-nav">
-                    <button type="button" class="btn btn-small btn-secondary" onclick="moveJournalCalendar('packaging', -1)">이전</button>
-                    <div class="journals-calendar-picker">
-                        <button type="button" class="journals-calendar-label-btn" id="packagingCalendarPickerBtn" onclick="toggleJournalCalendarPicker('packaging')">
-                            <strong id="packagingCalendarLabel" style="min-width:110px;text-align:center;"></strong>
-                            <span>▼</span>
-                        </button>
-                        <div class="journals-calendar-picker-panel" id="packagingCalendarPickerPanel" onclick="event.stopPropagation()">
-                            <div class="journals-calendar-picker-grid">
-                                <div>
-                                    <label class="journals-calendar-picker-label" for="packagingCalendarYear">연도</label>
-                                    <select id="packagingCalendarYear" class="journals-calendar-picker-select"></select>
-                                </div>
-                                <div>
-                                    <label class="journals-calendar-picker-label" for="packagingCalendarMonth">월</label>
-                                    <select id="packagingCalendarMonth" class="journals-calendar-picker-select"></select>
-                                </div>
-                            </div>
-                            <div class="journals-calendar-picker-actions">
-                                <button type="button" class="btn btn-small btn-secondary" onclick="closeJournalCalendarPicker('packaging')">닫기</button>
-                                <button type="button" class="btn btn-small" onclick="applyJournalCalendarPicker('packaging')">이동</button>
-                            </div>
-                        </div>
+                    {% else %}<p>점검표에 기재된 품목이 없습니다.</p>{% endfor %}
+                {% else %}
+                    {% for label,items in [('입고',row.receipts),('출고',row.issues)] %}
+                    {% for entry in items %}
+                    <div class="j-record"><span>{{ label }}</span>
+                        <div>{{ entry.name }}<small>{{ entry.supplier_name or entry.target_name or '–' }} · {{ entry.note or '생산 사용' }}</small></div>
+                        <b>{{ num(entry.quantity) }} {{ entry.unit }}</b>
                     </div>
-                    <button type="button" class="btn btn-small btn-secondary" onclick="moveJournalCalendar('packaging', 1)">다음</button>
-                    <a href="/journals?tab=packaging" class="btn btn-small btn-secondary">전체</a>
-                </div>
-            </div>
-            <div id="packagingCalendarGrid" class="journals-calendar-grid"></div>
-        </div>
-        <div class="table-container">
-            <table class="journals-table">
-                <thead>
-                    <tr>
-                        <th>일자</th>
-                        <th>기재 항목 수</th>
-                        <th>입고 합계</th>
-                        <th>출고 합계</th>
-                        <th>출력</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in packaging_journal_rows %}
-                    <tr>
-                        <td>{{ row.production_date or '' }}</td>
-                        <td>{{ row.item_count or 0 }}</td>
-                        <td>{{ "{:,.1f}".format((row.incoming_total or 0)|float) }}</td>
-                        <td>{{ "{:,.1f}".format((row.outgoing_total or 0)|float) }}</td>
-                        <td style="white-space:nowrap;">
-                            <a href="/materials/packaging-checksheet-preview?date={{ row.production_date|urlencode }}" class="btn btn-small" onclick="window.open(this.href, 'packaging_checksheet_preview_{{ loop.index }}', 'width=1200,height=920,scrollbars=yes,resizable=yes'); return false;">미리보기</a>
-                            <a href="/materials/packaging-checksheet-preview?date={{ row.production_date|urlencode }}&autoprint=1" class="btn btn-small btn-secondary" onclick="window.open(this.href, 'packaging_checksheet_print_{{ loop.index }}', 'width=1200,height=920,scrollbars=yes,resizable=yes'); return false;">출력</a>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="5" class="journals-empty">표시할 포장재 점검표 이력이 없습니다.</td></tr>
                     {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </section>
+                    {% endfor %}
+                {% endif %}
+                </details>
+            </article>
+            {% endfor %}
+            {% endif %}
+            {% if pages > 1 %}
+            <nav class="j-pages" aria-label="목록 페이지">
+                {% if page>1 %}<a href="{{ link(page=page-1) }}">이전</a>{% endif %}
+                <span>{{ page }} / {{ pages }}</span>
+                {% if page<pages %}<a href="{{ link(page=page+1) }}">다음</a>{% endif %}
+            </nav>
+            {% endif %}
+        </section>
+    </div>
 </div>
-
 <script>
-const journalCalendarConfigs = {
-    production: {
-        dates: {{ production_available_dates|tojson }},
-        selected: {{ selected_production_date|tojson }},
-        month: {{ selected_production_month|tojson }},
-        gridId: 'productionCalendarGrid',
-        labelId: 'productionCalendarLabel',
-        param: 'production_date',
-        monthParam: 'production_month',
-        extra: { tab: 'production' },
-    },
-    raw: {
-        dates: {{ (raw_done_available_dates if raw_status == 'done' else [])|tojson }},
-        selected: {{ selected_raw_date|tojson }},
-        month: {{ selected_raw_month|tojson }},
-        gridId: 'rawCalendarGrid',
-        labelId: 'rawCalendarLabel',
-        param: 'raw_date',
-        monthParam: 'raw_month',
-        extra: { tab: 'raw', raw_status: {{ raw_status|tojson }}, raw_scope: {{ raw_scope|tojson }}, raw_filter: {{ raw_filter|tojson }}, raw_q: {{ raw_query|tojson }} },
-    },
-    material: {
-        dates: {{ (material_available_dates_sinan if material_scope == 'sinan' else material_available_dates_yemat)|tojson }},
-        selected: {{ selected_material_date|tojson }},
-        month: {{ selected_material_month|tojson }},
-        gridId: 'materialCalendarGrid',
-        labelId: 'materialCalendarLabel',
-        param: 'material_date',
-        monthParam: 'material_month',
-        extra: { tab: 'material', material_scope: {{ material_scope|tojson }} },
-    },
-    packaging: {
-        dates: {{ packaging_available_dates|tojson }},
-        selected: {{ selected_packaging_date|tojson }},
-        month: {{ selected_packaging_month|tojson }},
-        gridId: 'packagingCalendarGrid',
-        labelId: 'packagingCalendarLabel',
-        param: 'packaging_date',
-        monthParam: 'packaging_month',
-        extra: { tab: 'packaging' },
-    },
-};
-const journalCalendarAnchors = {};
-const journalCalendarPickerYearRange = { start: 2024, end: 2035 };
-
-function syncJournalCalendarPicker(key){
-    const anchor = journalCalendarAnchors[key];
-    const yearSelect = document.getElementById(`${key}CalendarYear`);
-    const monthSelect = document.getElementById(`${key}CalendarMonth`);
-    if(!anchor || !yearSelect || !monthSelect) return;
-    if(!yearSelect.options.length){
-        let yearOptions = '';
-        for(let year = journalCalendarPickerYearRange.start; year <= journalCalendarPickerYearRange.end; year += 1){
-            yearOptions += `<option value="${year}">${year}년</option>`;
-        }
-        yearSelect.innerHTML = yearOptions;
-    }
-    if(!monthSelect.options.length){
-        monthSelect.innerHTML = Array.from({ length: 12 }, (_item, index) => {
-            const month = index + 1;
-            return `<option value="${month}">${month}월</option>`;
-        }).join('');
-    }
-    yearSelect.value = String(anchor.getFullYear());
-    monthSelect.value = String(anchor.getMonth() + 1);
-}
-
-function closeJournalCalendarPicker(key){
-    const panel = document.getElementById(`${key}CalendarPickerPanel`);
-    if(panel) panel.classList.remove('open');
-}
-
-function closeAllJournalCalendarPickers(exceptKey = ''){
-    ['production', 'raw', 'material', 'packaging'].forEach((key) => {
-        if(key !== exceptKey){
-            closeJournalCalendarPicker(key);
-        }
-    });
-}
-
-function toggleJournalCalendarPicker(key){
-    const panel = document.getElementById(`${key}CalendarPickerPanel`);
-    if(!panel) return;
-    const willOpen = !panel.classList.contains('open');
-    closeAllJournalCalendarPickers(key);
-    if(!willOpen){
-        panel.classList.remove('open');
-        return;
-    }
-    syncJournalCalendarPicker(key);
-    panel.classList.add('open');
-}
-
-function applyJournalCalendarPicker(key){
-    const config = journalCalendarConfigs[key];
-    const yearSelect = document.getElementById(`${key}CalendarYear`);
-    const monthSelect = document.getElementById(`${key}CalendarMonth`);
-    if(!config || !yearSelect || !monthSelect) return;
-    const year = Number(yearSelect.value || 0);
-    const month = Number(monthSelect.value || 0);
-    if(!year || !month) return;
-    const monthValue = `${year}-${String(month).padStart(2, '0')}`;
-    const url = new URL(window.location.href);
-    Object.entries(config.extra || {}).forEach(([param, value]) => {
-        url.searchParams.set(param, value);
-    });
-    if(key === 'raw'){
-        url.searchParams.set('raw_scope', 'month');
-    }
-    if(config.monthParam){
-        url.searchParams.set(config.monthParam, monthValue);
-    }
-    url.searchParams.delete(config.param);
-    window.location.href = url.toString();
-}
-
-function switchJournalTab(tab){
-    const tabs = ['production','raw','material','packaging'];
-    tabs.forEach((name) => {
-        const btn = document.getElementById(`journalTab${name.charAt(0).toUpperCase() + name.slice(1)}`);
-        const section = document.getElementById(`journalSection${name.charAt(0).toUpperCase() + name.slice(1)}`);
-        if(btn) { btn.classList.toggle('active', name === tab); btn.setAttribute('aria-selected', name === tab ? 'true' : 'false'); }
-        if(section) section.classList.toggle('active', name === tab);
-    });
-    const url = new URL(window.location.href);
-    url.searchParams.set('tab', tab);
-    window.history.replaceState({}, '', url);
-}
-
-function switchRawStatus(status){
-    const activeBtn = document.getElementById('rawSubtabActive');
-    const doneBtn = document.getElementById('rawSubtabDone');
-    const activePane = document.getElementById('rawStatusActive');
-    const donePane = document.getElementById('rawStatusDone');
-    if(activeBtn) activeBtn.classList.toggle('active', status === 'active');
-    if(doneBtn) doneBtn.classList.toggle('active', status === 'done');
-    if(activePane) activePane.style.display = status === 'active' ? '' : 'none';
-    if(donePane) donePane.style.display = status === 'done' ? '' : 'none';
-    const url = new URL(window.location.href);
-    url.searchParams.set('raw_status', status);
-    url.searchParams.set('tab', 'raw');
-    url.searchParams.delete('raw_date');
-    if(status === 'done'){
-        url.searchParams.set('raw_scope', 'month');
-        if(journalCalendarConfigs.raw && journalCalendarConfigs.raw.month){
-            url.searchParams.set('raw_month', journalCalendarConfigs.raw.month);
-        } else {
-            const today = new Date();
-            url.searchParams.set('raw_month', `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
-        }
-    } else {
-        url.searchParams.set('raw_scope', 'all');
-        url.searchParams.delete('raw_month');
-    }
-    const rawFilterStatus = document.getElementById('rawFilterStatus');
-    if(rawFilterStatus) rawFilterStatus.value = status;
-    const rawFilterScope = document.getElementById('rawFilterScope');
-    if(rawFilterScope) rawFilterScope.value = status === 'done' ? 'month' : 'all';
-    window.location.href = url.toString();
-}
-
-function switchMaterialScope(scope){
-    const yematBtn = document.getElementById('materialSubtabYemat');
-    const sinanBtn = document.getElementById('materialSubtabSinan');
-    const yematPane = document.getElementById('materialScopeYemat');
-    const sinanPane = document.getElementById('materialScopeSinan');
-    if(yematBtn) yematBtn.classList.toggle('active', scope === 'yemat');
-    if(sinanBtn) sinanBtn.classList.toggle('active', scope === 'sinan');
-    if(yematPane) yematPane.style.display = scope === 'yemat' ? '' : 'none';
-    if(sinanPane) sinanPane.style.display = scope === 'sinan' ? '' : 'none';
-    const url = new URL(window.location.href);
-    url.searchParams.set('material_scope', scope);
-    url.searchParams.set('tab', 'material');
-    url.searchParams.delete('material_date');
-    if(journalCalendarConfigs.material && journalCalendarConfigs.material.month){
-        url.searchParams.set('material_month', journalCalendarConfigs.material.month);
-    }
-    window.location.href = url.toString();
-    const scopeInput = document.querySelector('input[name="material_scope"]');
-    if(scopeInput) scopeInput.value = scope;
-}
-
-function initJournalCalendar(key){
-    const config = journalCalendarConfigs[key];
-    if(!config) return;
-    const seed = config.selected || (config.month ? `${config.month}-01` : '') || (config.dates.length ? config.dates[0] : '');
-    journalCalendarAnchors[key] = seed ? new Date(`${seed}T00:00:00`) : new Date();
-    syncJournalCalendarPicker(key);
-}
-
-function buildJournalCalendarUrl(key, dateStr){
-    const config = journalCalendarConfigs[key];
-    const url = new URL(window.location.href);
-    Object.entries(config.extra || {}).forEach(([param, value]) => {
-        url.searchParams.set(param, value);
-    });
-    if(key === 'raw'){
-        url.searchParams.set('raw_scope', 'month');
-    }
-    if(config.monthParam){
-        const monthValue = dateStr ? dateStr.slice(0, 7) : config.month;
-        if(monthValue){
-            url.searchParams.set(config.monthParam, monthValue);
-        } else {
-            url.searchParams.delete(config.monthParam);
-        }
-    }
-    if(dateStr){
-        url.searchParams.set(config.param, dateStr);
-    } else {
-        url.searchParams.delete(config.param);
-    }
-    return url.toString();
-}
-
-function moveJournalCalendar(key, delta){
-    const config = journalCalendarConfigs[key];
-    const anchor = journalCalendarAnchors[key];
-    if(!config || !anchor) return;
-    const nextAnchor = new Date(anchor.getFullYear(), anchor.getMonth() + delta, 1);
-    const nextMonth = `${nextAnchor.getFullYear()}-${String(nextAnchor.getMonth() + 1).padStart(2, '0')}`;
-    const url = new URL(window.location.href);
-    Object.entries(config.extra || {}).forEach(([param, value]) => {
-        url.searchParams.set(param, value);
-    });
-    if(key === 'raw'){
-        url.searchParams.set('raw_scope', 'month');
-    }
-    if(config.monthParam){
-        url.searchParams.set(config.monthParam, nextMonth);
-    }
-    url.searchParams.delete(config.param);
-    window.location.href = url.toString();
-}
-
-function renderJournalCalendar(key){
-    const config = journalCalendarConfigs[key];
-    if(!config) return;
-    const grid = document.getElementById(config.gridId);
-    const label = document.getElementById(config.labelId);
-    if(!grid || !label) return;
-    if(!config.dates.length){
-        grid.innerHTML = '<div style="grid-column:1 / -1;text-align:center;color:#94a3b8;padding:1rem 0;">선택 가능한 날짜가 없습니다.</div>';
-        label.textContent = '';
-        return;
-    }
-    const anchor = journalCalendarAnchors[key];
-    const year = anchor.getFullYear();
-    const month = anchor.getMonth();
-    const dateSet = new Set(config.dates);
-    label.textContent = `${year}.${String(month + 1).padStart(2, '0')}`;
-    const weekdays = ['일','월','화','수','목','금','토'];
-    const firstDay = new Date(year, month, 1);
-    const lastDate = new Date(year, month + 1, 0).getDate();
-    const startWeekday = firstDay.getDay();
-    let html = weekdays.map((day) => `<div class="journals-calendar-weekday">${day}</div>`).join('');
-    for(let i = 0; i < startWeekday; i += 1){
-        html += '<div class="journals-calendar-day empty"></div>';
-    }
-    for(let day = 1; day <= lastDate; day += 1){
-        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-        const hasEntry = dateSet.has(dateStr);
-        const activeClass = config.selected === dateStr ? ' active' : '';
-        if(hasEntry){
-            html += `<a class="journals-calendar-day has-entry${activeClass}" href="${buildJournalCalendarUrl(key, dateStr)}">${day}</a>`;
-        } else {
-            html += `<div class="journals-calendar-day">${day}</div>`;
-        }
-    }
-    grid.innerHTML = html;
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    ['production', 'raw', 'material', 'packaging'].forEach((key) => {
-        initJournalCalendar(key);
-        renderJournalCalendar(key);
-    });
-    document.addEventListener('click', (event) => {
-        if(event.target.closest('.journals-calendar-picker')) return;
-        closeAllJournalCalendarPickers();
-    });
-});
+(() => {
+    const toggle = document.getElementById('dateToggle');
+    const panel = toggle.parentElement;
+    toggle.hidden = false;
+    toggle.onclick = () => {
+        const open = panel.classList.toggle('expanded');
+        toggle.setAttribute('aria-expanded', String(open));
+    };
+})();
 </script>
 {% endblock %}
-
