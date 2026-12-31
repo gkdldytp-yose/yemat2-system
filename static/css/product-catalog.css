@@ -36,8 +36,21 @@ html[data-theme=dark] #catalog {
     background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:16px;
 }
 .catalog-tools {padding:1rem;display:grid;gap:.85rem}
-.catalog-query {display:grid;grid-template-columns:minmax(0,1fr) minmax(12rem,22%) auto;gap:.5rem}
-.catalog-summary {margin:1rem 0 .65rem}
+.catalog-query {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
+.catalog-results,#catalogStatus {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.catalog-results {justify-content:space-between;margin:1rem 0}
+#catalog #catalogStatus button {min-height:36px;font-size:.85rem;background:transparent;border-color:transparent;padding:.35rem .6rem;color:var(--text-secondary)}
+#catalog #catalogStatus button:is(:hover,[aria-pressed=true]) {background:var(--tint);color:var(--accent)}
+#catalogStatus b {font-variant-numeric:tabular-nums}
+#catalogStatus [data-status=raw] b {color:var(--warn)}
+#catalog #catalogClassic {background:transparent;color:var(--text-secondary);font-size:.82rem}
+#catalog .catalog-name {color:var(--text-primary)}
+#catalog .catalog-name:hover {color:var(--accent);text-decoration:underline}
+#catalog .catalog-group header {background:color-mix(in srgb,var(--tone) 8%,var(--panel-bg))}
+#catalog .catalog-group article {padding-block:.7rem}
+#catalog .catalog-meta {font-size:.8rem;letter-spacing:.01em}
+#catalog .catalog-actions :is(a,button) {min-height:36px}
+
 #catalog [data-cat] {--tone:#6c82a5}
 #catalog [data-cat="식탁"] {--tone:#0ea689}
 #catalog [data-cat="김밥"] {--tone:#df8528}
@@ -109,9 +122,13 @@ html[data-theme=dark] #catalog {
     .catalog-actions {justify-content:flex-start}
 }
 @media(max-width:640px){
-    .catalog-title h1 {width:100%}
-    .catalog-query {grid-template-columns:1fr auto}
-    #catalogSearch {grid-column:1/-1}
+    .catalog-title h1 {font-size:1.1rem}
+    #catalog #catalogClassic {padding:.4rem;font-size:.76rem}
+    #catalog #catalogAdd {padding:.4rem .6rem;font-size:.85rem}
+    #catalog #catalogSearch {font-size:.86rem}
+    .catalog-summary {margin-top:.35rem}
+    #catalog #catalogStatus button {min-height:40px;padding:.35rem}
+
     .catalog-tools,.catalog-group article {padding:.8rem}
     .catalog-group article {grid-template-columns:repeat(3,minmax(0,1fr))}
     .catalog-fields {grid-template-columns:minmax(0,1fr)}

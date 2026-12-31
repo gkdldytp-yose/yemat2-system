@@ -1,0 +1,40 @@
+<section id="statsView" class="card" style="display:{{ 'block' if initial_view == 'stats' else 'none' }}"
+         data-month="{{ month_start.strftime('%Y-%m') }}" data-days="{{ month_end.day }}">
+    <header>
+        <div><h2>{{ current_workplace }} <span>생산 통계</span></h2>
+            <small>일정일 기준 · 일정 없이 등록한 생산은 생산일 기준 · 완료 실적만 반영</small></div>
+        <div class="ss-tools">
+            <button onclick="changeMonth(-1)" aria-label="이전 달">‹</button>
+            <input type="month" aria-label="조회 월" value="{{ month_start.strftime('%Y-%m') }}" onchange="goToStatsMonth(this.value)">
+            <button onclick="changeMonth(1)" aria-label="다음 달">›</button>
+            <button onclick="goToCurrentMonth()">이번 달</button>
+        </div>
+    </header>
+    <div id="ss-message" role="status">통계를 불러오는 중입니다.</div>
+    <div id="ss-body" hidden>
+        <div id="ss-summary"></div>
+        <div id="ss-units" class="ss-tools" aria-label="생산 단위"></div>
+        <section class="ss-panel">
+            <div class="ss-line"><strong id="ss-chart-title"></strong><small><i></i> 계획　<i></i> 완료 실적</small></div>
+            <div class="ss-scroll"><div id="ss-chart"></div></div>
+            <div id="ss-info"></div>
+        </section>
+        <div class="ss-line">
+            <div id="ss-tabs" class="ss-tools" aria-label="통계 구분">
+                {% for key,label in [('product','상품별'), ('date','일자별'), ('site','작업장 비교'), ('raw','원초별'), ('material','부자재별')] %}
+                <button data-tab="{{ key }}">{{ label }}</button>
+                {% endfor %}
+            </div>
+            <button onclick="openStatsSearchModal()">기간별 제품 이력 조회</button>
+        </div>
+        <div class="ss-panel">
+            <div class="ss-line"><strong id="ss-caption" aria-live="polite"></strong>
+                <div class="ss-tools">
+                <select id="ss-status" aria-label="일정 상태"><option value="">전체 상태</option><option>완료</option><option>진행중</option><option>예정</option></select>
+                <input id="ss-search" type="search" aria-label="결과 검색" placeholder="상품명 또는 코드 검색"></div>
+            </div>
+            <div class="ss-scroll" id="ss-result"></div>
+        </div>
+    </div>
+</section>
+<script src="/static/schedule-stats.js"></script>

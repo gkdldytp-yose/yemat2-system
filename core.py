@@ -621,6 +621,12 @@ def _ensure_dashboard_todo_schema(conn):
             '''
         )
         todo_cols = [row['name'] for row in conn.execute("PRAGMA table_info(dashboard_todos)").fetchall()]
+        if 'detail_html' not in todo_cols:
+            conn.execute('ALTER TABLE dashboard_todos ADD COLUMN detail_html TEXT')
+        if 'revision' not in todo_cols:
+            conn.execute('ALTER TABLE dashboard_todos ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
+        if 'updated_at' not in todo_cols:
+            conn.execute('ALTER TABLE dashboard_todos ADD COLUMN updated_at TEXT')
         if 'detail' not in todo_cols:
             conn.execute("ALTER TABLE dashboard_todos ADD COLUMN detail TEXT")
         if 'importance' not in todo_cols:

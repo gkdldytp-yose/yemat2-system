@@ -8,7 +8,8 @@ from functools import wraps
 from flask import Flask, g, request, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from core import audit_log, db_transaction, get_db, get_workplace, today_local
+from core import audit_log, db_transaction, get_db, get_workplace, today_local, login_required, db_connection
+from todo_markup import prepare_todo_detail
 
 DEFAULT_SECRET_KEY = 'yemat-secret-key-2025'
 DEFAULT_HOST = '0.0.0.0'
@@ -83,6 +84,7 @@ def _should_auto_audit_request():
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return False
     if request.endpoint in {
+        'todo_board',
         'production.schedule_requirements_data',
         'production.schedule_stats_product_data',
         'production.schedule_material_capacity_bom',
@@ -122,6 +124,9 @@ def _build_request_audit_payload(response, elapsed_ms):
         'json': _sanitize_audit_value(json_payload),
         'files': sorted(list(request.files.keys()))[:20],
     }
+    if request.path.startswith('/dashboard/todos'):
+        for field in ('title', 'detail'):
+            payload['form'].pop(field, None)
     return payload
 
 
@@ -261,7 +266,8 @@ def create_app():
         today = today_local()
         current_username = (session.get('user') or {}).get('username') or ''
         is_todo_admin = bool((session.get('user') or {}).get('is_admin'))
-        completed_date_from = (request.args.get('todo_completed_from') or today.isoformat()).strip() or today.isoformat()
+        default_from = today - timedelta(days=29) if request.endpoint == 'todo_board' else today
+        completed_date_from = (request.args.get('todo_completed_from') or default_from.isoformat()).strip() or today.isoformat()
         completed_date_to = (request.args.get('todo_completed_to') or today.isoformat()).strip() or today.isoformat()
         completed_keyword = (request.args.get('todo_completed_keyword') or '').strip()
         completed_importance = _normalize_todo_importance(request.args.get('todo_completed_importance'))
@@ -278,7 +284,7 @@ def create_app():
                 t.id,
                 t.workplace,
                 t.title,
-                t.detail,
+                t.detail, t.detail_html, t.revision, t.updated_at,
                 t.importance,
                 t.due_date,
                 t.todo_status,
@@ -304,8 +310,7 @@ def create_app():
         for row in cursor.fetchall():
             item = dict(row)
             item['can_manage'] = bool(
-                item.get('created_by') == current_username
-                or (int(item.get('is_announcement') or 0) and is_todo_admin)
+                is_todo_admin if item['is_announcement'] else item.get('created_by') == current_username
             )
             item['importance'] = _normalize_todo_importance(item.get('importance'))
             item['todo_status'] = _normalize_todo_status(item.get('todo_status'), 'completed' if int(item.get('is_done') or 0) else 'processing')
@@ -332,7 +337,7 @@ def create_app():
                 t.id,
                 t.workplace,
                 t.title,
-                t.detail,
+                t.detail, t.detail_html, t.revision, t.updated_at,
                 t.importance,
                 t.due_date,
                 t.todo_status,
@@ -370,8 +375,7 @@ def create_app():
         for row in cursor.fetchall():
             item = dict(row)
             item['can_manage'] = bool(
-                item.get('created_by') == current_username
-                or (int(item.get('is_announcement') or 0) and is_todo_admin)
+                is_todo_admin if item['is_announcement'] else item.get('created_by') == current_username
             )
             item['importance'] = _normalize_todo_importance(item.get('importance'))
             item['todo_status'] = _normalize_todo_status(item.get('todo_status'), 'completed')
@@ -399,6 +403,22 @@ def create_app():
                 'completed_done_by': completed_done_by,
             },
         }
+
+    @app.get('/dashboard/todos/board')
+    @login_required
+    def todo_board():
+        with db_connection() as conn:
+            data = _load_nav_todos(conn.cursor(), get_workplace())
+        active = data['nav_dashboard_todos']
+        done = data['nav_completed_dashboard_todos']
+        for item in active + done:
+            if item['detail_html']:
+                try:
+                    _, item['detail_html'] = prepare_todo_detail(item['detail_html'], True)
+                except ValueError:
+                    item['detail_html'] = None
+        return {'active': active, 'done': done, 'filters': data['nav_todo_filters'],
+                'today': today_local().isoformat(), 'workplace': get_workplace()}
 
     def _build_dynamic_notifications(cursor, user):
         notifications = []

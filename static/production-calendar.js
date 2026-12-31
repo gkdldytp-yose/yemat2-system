@@ -77,7 +77,10 @@ const productionCalendar = (() => {
     }
     for (const cell of dates) {
         cell.onclick = event => {
-            if (event.target.closest('.pc-top button')) select('day',cell);
+            const edit = event.target.closest('.pc-edit');
+            if (edit) openScheduleEditor(Number(edit.dataset.id));
+            else if (event.target.closest('.pc-new')) openAddModal(cell.dataset.date);
+            else if (event.target.closest('.pc-top button')) select('day',cell);
             else if (add && !event.target.closest('.pc-job,.pc-notes button')) openAddModal(cell.dataset.date);
         };
     }
@@ -88,7 +91,11 @@ const productionCalendar = (() => {
             host.replaceChildren();
             for (const note of getSpecialNotesForDate(cell.dataset.date)) {
                 const button = document.createElement('button');
-                button.className = getSpecialNoteColorMeta(note.note_color).className;
+                const color = getSpecialNoteColorMeta(note.note_color);
+                button.className = 'pc-note';
+                button.dataset.color = color.key;
+                button.title = [color.label, note.title, note.content].filter(Boolean).join('\n');
+                button.setAttribute('aria-label',color.label+' · '+note.title);
                 button.textContent = note.title;
                 button.onclick = () => openSpecialNoteModalById(note.id);
                 host.append(button);

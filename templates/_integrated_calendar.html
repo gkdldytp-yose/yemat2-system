@@ -1,0 +1,48 @@
+<section id="ic" aria-label="전체 작업장 통합 캘린더">
+    <div class="ic-toolbar">
+        <div class="ic-month">
+            <button type="button" data-month="{{ integrated_calendar.prev }}" aria-label="이전 달">‹</button>
+            <input type="month" value="{{ integrated_calendar.month }}" id="icMonth" aria-label="조회 월">
+            <button type="button" data-month="{{ integrated_calendar.next }}" aria-label="다음 달">›</button>
+            <button type="button" data-month="{{ integrated_calendar.today[:7] }}">이번 달</button>
+        </div>
+        <div class="ic-switch" role="group" aria-label="조회 방식">
+            <button type="button" data-view="calendar">월간 달력</button>
+            <button type="button" data-view="list">일정 목록</button>
+            <button type="button" data-view="analysis">생산 분석</button>
+        </div>
+        <div class="ic-query">
+            <input id="icSearch" type="search" placeholder="상품명 · 코드 · 생산번호" aria-label="상품명, 코드, 생산번호 검색">
+            <button type="button" id="icReset">초기화</button>
+        </div>
+    </div>
+    <div class="ic-filters">
+        <div id="icSites" role="group" aria-label="작업장 복수 선택"></div>
+        <div id="icStates" role="group" aria-label="생산 상태 복수 선택"></div>
+        <details id="icCategories">
+            <summary>상품 분류</summary><div></div>
+        </details>
+    </div>
+    <div id="icMetrics" aria-live="polite"></div>
+    <section class="ic-charts">
+        <div class="ic-chart-head">
+            <h2>계획 대비 실적</h2>
+            <div class="ic-key"><span>계획</span><span>완료 실적</span></div>
+            <div id="icUnits" class="ic-switch" role="group" aria-label="단위별 완료 실적과 그래프 단위 선택"></div>
+            <button id="icCollapse" type="button" aria-controls="icGraphs">그래프 접기</button>
+        </div>
+        <div id="icGraphs">
+            <div id="icWorkChart"></div>
+            <div id="icTrend"></div>
+        </div>
+    </section>
+    <div id="icHeading"></div>
+    <div id="icBody"></div>
+    <small class="ic-info">일정일 기준 집계 · 완료된 생산만 실적에 반영합니다. 세트 반제품은 상품에 따라 봉·캔·EA로 구분합니다.</small>
+    <dialog id="icDay" aria-labelledby="icDayTitle">
+        <header><h2 id="icDayTitle"></h2><button type="button" id="icClose">닫기 ×</button></header>
+        <div id="icDayContent"></div>
+    </dialog>
+</section>
+<script type="application/json" id="icData">{{ integrated_calendar|tojson }}</script>
+<script defer src="/static/integrated-calendar.js"></script>

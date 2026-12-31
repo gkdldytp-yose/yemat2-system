@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}생산 상세{% endblock %}
 {% block extra_css %}
+{% if plan_editor %}<link rel="stylesheet" href="/static/css/schedule-editor.css">{% endif %}
 <link rel="stylesheet" href="/static/css/production_detail.css">
 {% endblock %}
 
@@ -85,7 +86,9 @@
     </div>
 <div class="pd-actions">
         {% if production.status != '완료' and can_edit %}
-        <button type="button" class="btn btn-small" style="background:#2563eb;" onclick="openPlanEditModal()">생산계획 수정</button>
+        {% if plan_editor %}
+        <button type="button" id="editProductionPlan" class="btn btn-small" style="background:#2563eb;" aria-haspopup="dialog" aria-controls="scheduleEditor">생산계획 수정</button>
+        {% endif %}
         {% if production.entry_mode != 'register' %}
         <form method="POST" action="/production/{{ production.id }}/enable-register-mode" style="display:inline;margin:0;" onsubmit="return confirm('등록모드로 전환할까요?\n저장 완료 시 원초·부자재 재고는 차감되지 않고 생산 이력만 등록됩니다.');">
             <button type="submit" class="btn btn-small" style="background:#7c3aed;">📝 등록모드 사용</button>
@@ -129,55 +132,9 @@
 </div>
 {% endif %}
 
-{% set selected_plan_lines = production.line.split(',') if production.line else [] %}
-{% if production.status != '완료' and can_edit %}
-<div id="planEditModal" class="plan-edit-modal" onclick="if(event.target===this){closePlanEditModal();}">
-    <div class="plan-edit-sheet">
-        <div class="plan-edit-head">
-            <div class="plan-edit-title">생산계획 수정</div>
-            <button type="button" class="plan-edit-close" onclick="closePlanEditModal()">×</button>
-        </div>
-        <form method="POST" action="/production/{{ production.id }}/edit" class="plan-edit-body">
-            <div class="plan-edit-grid">
-                <div class="plan-edit-field full">
-                    <label>상품</label>
-                    <input type="text" value="{{ production.product_name }}" readonly style="background:#f8fafc;color:#475569;">
-                </div>
-                <div class="plan-edit-field">
-                    <label>생산일</label>
-                    <input type="date" name="production_date" required value="{{ production.production_date }}">
-                </div>
-                <div class="plan-edit-field">
-                    <label>계획 생산 박스 수</label>
-                    <input type="number" name="planned_boxes" min="1" step="0.1" required value="{{ production.planned_boxes }}">
-                </div>
-                <div class="plan-edit-field full">
-                    <label>생산 라인</label>
-                    <label class="plan-line-chip" style="margin-bottom:.55rem;display:inline-flex;">
-                        <input type="checkbox" id="planLineUsageDisabled" name="line_usage_disabled" value="1" {% if production.line_usage_disabled %}checked{% endif %} onchange="syncPlanLineUsageDisabled()">
-                        <span>라인 사용 안함</span>
-                    </label>
-                    <div class="plan-line-wrap">
-                        {% for line in range(1, 13) %}
-                        <label class="plan-line-chip">
-                            <input type="checkbox" name="production_lines" value="{{ line }}" {% if (line|string) in selected_plan_lines %}checked{% endif %} {% if production.line_usage_disabled %}disabled{% endif %}>
-                            <span>라인 {{ line }}</span>
-                        </label>
-                        {% endfor %}
-                    </div>
-                </div>
-                <div class="plan-edit-field full">
-                    <label>비고</label>
-                    <textarea name="note" rows="3">{{ production.note or '' }}</textarea>
-                </div>
-            </div>
-            <div class="plan-edit-actions">
-                <button type="button" class="btn btn-secondary btn-small" onclick="closePlanEditModal()">취소</button>
-                <button type="submit" class="btn btn-small">적용</button>
-            </div>
-        </form>
-    </div>
-</div>
+{% if plan_editor %}
+<script type="application/json" id="detailScheduleData">{{ plan_editor|tojson }}</script>
+{% include '_schedule_editor.html' %}
 {% endif %}
 
 {% if material_management_mode_feature_enabled|default(false) and can_edit %}
@@ -1073,7 +1030,10 @@ window.onload = () => {
         showRegisterStockRawItems();
     }
     if (AUTO_OPEN_PLAN_EDIT) {
-        openPlanEditModal();
+        document.getElementById('editProductionPlan')?.click();
+        const url = new URL(location.href);
+        url.searchParams.delete('plan_edit');
+        history.replaceState(history.state, '', url);
     }
 };
 
@@ -2142,29 +2102,6 @@ function closeMaterialShortageModal(){
     }
 }
 
-function openPlanEditModal(){
-    const modal = document.getElementById('planEditModal');
-    if(modal){
-        syncPlanLineUsageDisabled();
-        modal.classList.add('open');
-    }
-}
-
-function closePlanEditModal(){
-    const modal = document.getElementById('planEditModal');
-    if(modal){
-        modal.classList.remove('open');
-    }
-}
-
-function syncPlanLineUsageDisabled(){
-    const toggle = document.getElementById('planLineUsageDisabled');
-    const disabled = Boolean(toggle && toggle.checked);
-    document.querySelectorAll('#planEditModal input[name="production_lines"]').forEach((input) => {
-        input.disabled = disabled;
-    });
-}
-
 function openJournalPreview(url, windowName){
     if(!url) return;
     window.open(url, windowName || 'journal_preview', 'width=1200,height=920,scrollbars=yes,resizable=yes');
@@ -2198,7 +2135,7 @@ function closeRawChecksheetChooser(event){
 
 document.addEventListener('keydown', function(event){
     if(event.key === 'Escape'){
-        closePlanEditModal();
+        if (document.getElementById("scheduleEditor")?.open) return;
         closeRawChecksheetChooser();
         closeRawChangeModal();
         closeMaterialShortageModal();

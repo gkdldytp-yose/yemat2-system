@@ -645,6 +645,9 @@
 
   </div>
 <script>
+    if (new URLSearchParams(location.search).get('autoprint') === '1') {
+      window.addEventListener('load', () => window.print(), {once: true});
+    }
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();

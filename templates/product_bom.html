@@ -2,6 +2,7 @@
 {% block title %}BOM - {{ product.name }}{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="/static/css/product_bom.css">
+<link rel="stylesheet" href="/static/css/bom-picker.css">
 {% endblock %}
 
 {% block content %}
@@ -12,81 +13,37 @@
 {%- set is_admin  = _r == 'admin' -%}
 {% set is_finished_set = (product.category == '세트' and product.set_item_type == 'finished') %}
 {% set is_semi_set = (product.category == '세트' and product.set_item_type == 'semi') %}
-{% set sok_values = [] %}
-{% if product.sok_per_box is not none and product.sok_per_box > 0 %}{% set _ = sok_values.append(product.sok_per_box) %}{% endif %}
-{% if product.sok_per_box_2 is not none and product.sok_per_box_2 > 0 %}{% set _ = sok_values.append(product.sok_per_box_2) %}{% endif %}
-{% if product.sok_per_box_3 is not none and product.sok_per_box_3 > 0 %}{% set _ = sok_values.append(product.sok_per_box_3) %}{% endif %}
 {% set raw_options = [] %}
 {% if product.sok_per_box is not none and product.sok_per_box > 0 %}{% set _ = raw_options.append({'sok': product.sok_per_box, 'sheets': product.sheets_per_pack or 24}) %}{% endif %}
 {% if product.sok_per_box_2 is not none and product.sok_per_box_2 > 0 %}{% set _ = raw_options.append({'sok': product.sok_per_box_2, 'sheets': product.sheets_per_pack_2 or product.sheets_per_pack or 24}) %}{% endif %}
 {% if product.sok_per_box_3 is not none and product.sok_per_box_3 > 0 %}{% set _ = raw_options.append({'sok': product.sok_per_box_3, 'sheets': product.sheets_per_pack_3 or product.sheets_per_pack or 24}) %}{% endif %}
-<div style="display:flex;justify-content:space-between;align-items:center;gap:0.8rem;flex-wrap:wrap;margin-bottom:2rem;">
-    <h1>📦 {{ product.name }}</h1>
-    <a href="{{ return_to }}" class="btn btn-secondary">← 목록</a>
-</div>
-
-<div class="card">
+<header class="bom-title">
+    <a href="{{ return_to }}">← 상품 목록</a>
+    <div><h1>{{ product.name }}</h1><span>{{ product.code or '코드 미등록' }}</span></div>
+</header>
+<div class="card bom-profile">
     <div class="product-info-shell">
     <div class="product-info-head">
-        <h3 style="margin:0;">상품 정보</h3>
+        <h3>상품 정보</h3>
         {% if can_prod %}
-        <button id="editProductInfoButton" class="btn btn-small" type="button" onclick="openProductInfoEdit()">수정</button>
+        <button id="editProductInfoButton" class="btn btn-small btn-secondary" type="button" onclick="openProductInfoEdit()">상품 정보 수정</button>
         {% endif %}
     </div>
-        <div class="product-info-summary">
-        <div class="product-info-item">
-            <div class="product-info-label">분류</div>
-            <div class="product-info-value">
-                {{ product.category or '-' }}
-                {% if is_finished_set %}<span class="sok-multi-tag">세트 완제품</span>{% endif %}
-                {% if is_semi_set %}<span class="sok-multi-tag">세트 반제품</span>{% endif %}
-            </div>
-        </div>
-        <div class="product-info-item">
-            <div class="product-info-label">박스당 낱봉</div>
-            <div class="product-info-value">{% if is_finished_set %}-{% else %}{{ product.box_quantity }}개{% endif %}</div>
-        </div>
-        <div class="product-info-item">
-            <div class="product-info-label">매수 / 절단</div>
-            <div class="product-info-value">
-                {% if is_finished_set %}
-                -
-                {% else %}
-                {{ product.sheets_per_pack or 24 }}매 /
-                {% if product.cuts_per_sheet is not none and (product.cuts_per_sheet|int) == 0 %}없음{% else %}{{ product.cuts_per_sheet or 9 }}{% endif %}
-                {% endif %}
-            </div>
-        </div>
-        <div class="product-info-item">
-            <div class="product-info-label">소비기한</div>
-            <div class="product-info-value">{{ product.expiry_months or 12 }}개월</div>
-        </div>
-        <div class="product-info-item">
-            <div class="product-info-label">파렛트 기준</div>
-            <div class="product-info-value">
-                {% if product.pallet_boxes_per_unit %}1P = {{ product.pallet_boxes_per_unit }} BOX{% else %}<span class="muted">미설정</span>{% endif %}
-            </div>
-        </div>
-        <div class="product-info-item" style="grid-column:1 / -1;">
-            <div class="product-info-label">1박스당 사용 원초 / 매수</div>
-            {% if is_finished_set %}
-            <div class="product-info-value muted">세트 완제품은 원초를 직접 사용하지 않습니다.</div>
-            {% elif raw_options %}
-            <div class="product-info-value muted">
-                {% for raw_option in raw_options %}
-                <span class="sok-multi-tag">{{ "%.2f"|format(raw_option.sok) }}속 / {{ raw_option.sheets }}매</span>
-                {% endfor %}
-            </div>
-            {% else %}
-            <div class="product-info-value muted" style="color:#e74c3c;">미설정</div>
-            {% endif %}
-        </div>
-        <div class="product-info-item" style="grid-column:1 / -1;">
-            <div class="product-info-label">상품 특이사항</div>
-            <div class="product-info-value muted" style="white-space:pre-line;">{{ product.special_note or '등록된 특이사항이 없습니다.' }}</div>
-        </div>
-    </div>
-    
+    <dl class="product-info-summary">
+        <div><dt>분류</dt><dd>{{ product.category or '기타' }}{{ ' 완제품' if is_finished_set else (' 반제품' if is_semi_set else '') }}</dd></div>
+        {% if not is_finished_set %}
+        <div><dt>박스당 낱봉</dt><dd>{{ product.box_quantity }}봉</dd></div>
+        <div><dt>절단</dt><dd>{{ '없음' if product.cuts_per_sheet == 0 else (product.cuts_per_sheet or 9) ~ '절' }}</dd></div>
+        <div><dt>박스당 원초 / 매수</dt><dd>
+            {% for opt in raw_options %}
+            <span>{{ ('%.4f'|format(opt.sok)).rstrip('0').rstrip('.') }}속 / {{ opt.sheets }}매</span>
+            {% else %}미설정 / {{ product.sheets_per_pack or 24 }}매{% endfor %}
+        </dd></div>
+        {% endif %}
+        <div><dt>소비기한</dt><dd>{{ product.expiry_months or 12 }}개월</dd></div>
+        <div><dt>파렛트당 박스</dt><dd>{{ product.pallet_boxes_per_unit ~ '박스' if product.pallet_boxes_per_unit else '미설정' }}</dd></div>
+        {% if product.special_note %}<div class="bom-note"><dt>특이사항</dt><dd>{{ product.special_note }}</dd></div>{% endif %}
+    </dl>
     {% if can_prod %}
     <div id="editProductInfo" class="product-edit-panel">
         <form method="POST" action="/products/{{ product.id }}/update-info">
@@ -95,7 +52,7 @@
                 <div class="form-group">
                     <label>분류</label>
                     <select name="category" required>
-                        {% set PRODUCT_CATEGORIES = ['식탁','김밥','유기','도시락','전장','생김','세트','무트레이','기타'] %}
+                        {% set PRODUCT_CATEGORIES = ['식탁','김밥','자반','유기','도시락','전장','생김','세트','무트레이','기타'] %}
                         {% for category in PRODUCT_CATEGORIES %}
                         <option value="{{ category }}" {% if (product.category or '기타') == category %}selected{% endif %}>{{ category }}</option>
                         {% endfor %}
@@ -109,12 +66,11 @@
                         <option value="semi" {% if product.set_item_type == 'semi' %}selected{% endif %}>세트 반제품</option>
                     </select>
                 </div>
-                {% if not is_finished_set %}
-                <div class="form-group">
+                <div class="form-group" data-pack>
                     <label>박스당 낱봉</label>
-                    <input type="number" name="box_quantity" value="{{ product.box_quantity }}" {% if not is_finished_set %}required{% endif %}>
+                    <input type="number" name="box_quantity" value="{{ product.box_quantity }}" min="1" required>
                 </div>
-                <div class="form-group">
+                <div class="form-group" data-pack>
                     <label>절단</label>
                     {% set selected_cut = 9 if product.cuts_per_sheet is none else (product.cuts_per_sheet|int) %}
                     <select name="cuts_per_sheet" required>
@@ -124,7 +80,6 @@
                         {% endfor %}
                     </select>
                 </div>
-                {% endif %}
                 <div class="form-group">
                     <label>소비기한</label>
                     <select name="expiry_months" required>
@@ -139,29 +94,26 @@
                            value="{{ product.pallet_boxes_per_unit or '' }}" placeholder="예: 72">
                     <div class="form-hint">미입력 또는 0은 미설정으로 저장됩니다.</div>
                 </div>
-                <div class="form-group product-edit-wide">
+                <div class="form-group product-edit-wide" data-pack>
                     <label>1박스당 원초 / 매수</label>
-                    {% if is_finished_set %}
-                    <div class="product-info-value muted">세트 완제품은 반제품 BOM으로 생산하므로 원초 설정이 필요 없습니다.</div>
-                    {% else %}
                     <div class="sok-multi-wrap" id="sokPerBoxFields">
                         <div class="sok-multi-row">
                             <div>
                                 <span class="mini-label">1박스당 원초(속)</span>
-                                <input type="number" name="sok_per_box" step="0.0001"
+                                <input type="number" name="sok_per_box" min="0" step="0.0001"
                                        value="{{ '%.4f'|format(product.sok_per_box) if product.sok_per_box or product.sok_per_box == 0 else '' }}" placeholder="예: 2.7500"
                                        style="border-color:#667eea;">
                             </div>
                             <div>
                                 <span class="mini-label">매수</span>
-                                <input type="number" name="sheets_per_pack" value="{{ product.sheets_per_pack or 24 }}" placeholder="예: 24">
+                                <input type="number" name="sheets_per_pack" required min="1" value="{{ product.sheets_per_pack or 24 }}" placeholder="예: 24">
                             </div>
                         </div>
                         {% if product.sok_per_box_2 %}
                         <div class="sok-multi-row">
                             <div>
                                 <span class="mini-label">추가 원초량</span>
-                                <input type="number" name="sok_per_box_2" step="0.0001" value="{{ '%.4f'|format(product.sok_per_box_2) }}" placeholder="추가 원초량">
+                                <input type="number" name="sok_per_box_2" min="0" step="0.0001" value="{{ '%.4f'|format(product.sok_per_box_2) }}" placeholder="추가 원초량">
                             </div>
                             <div>
                                 <span class="mini-label">추가 매수</span>
@@ -173,7 +125,7 @@
                         <div class="sok-multi-row">
                             <div>
                                 <span class="mini-label">추가 원초량</span>
-                                <input type="number" name="sok_per_box_3" step="0.0001" value="{{ '%.4f'|format(product.sok_per_box_3) }}" placeholder="추가 원초량">
+                                <input type="number" name="sok_per_box_3" min="0" step="0.0001" value="{{ '%.4f'|format(product.sok_per_box_3) }}" placeholder="추가 원초량">
                             </div>
                             <div>
                                 <span class="mini-label">추가 매수</span>
@@ -183,7 +135,6 @@
                         {% endif %}
                     </div>
                     <button type="button" class="btn btn-small sok-multi-add" id="addSokValueBtn" onclick="addSokPerBoxField()">+ 추가</button>
-                    {% endif %}
                 </div>
                 <div class="form-group product-edit-wide">
                     <label>상품 특이사항</label>
@@ -257,225 +208,28 @@
 {% endif %}
 
 {% if can_prod %}
-<div id="addForm" class="card" style="display:none;border:2px solid #667eea;margin-bottom:2rem;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.8rem;flex-wrap:wrap;margin-bottom:1.5rem;">
-        <h2>BOM 추가</h2>
-        <button type="button" class="btn btn-secondary btn-small" onclick="closeForm()">✕ 닫기</button>
-    </div>
-    
-    <form method="POST" action="/products/{{ product.id }}/bom/add-individual" id="bomForm">
-        <input type="hidden" name="return_to" value="{{ return_to }}">
-        <div class="tab-container">
-            {% if not is_finished_set %}
-            <button type="button" class="tab-btn active" data-tab="raw" onclick="switchTab('raw')">🌿 원초</button>
-            {% endif %}
-            <button type="button" class="tab-btn" data-tab="material" onclick="switchTab('material')">🧰 부자재</button>
-            <button type="button" class="tab-btn" data-tab="component" onclick="switchTab('component')">📦 반제품</button>
-        </div>
-        
-        <input type="hidden" name="item_type" id="itemType" value="{{ 'component' if is_finished_set else 'raw' }}">
-        
-        <div id="rawTab" {% if is_finished_set %}style="display:none;"{% endif %}>
-            <div class="search-container">
-                <input type="text" id="rawSearch" placeholder="원초 검색..." onkeyup="search('raw')">
-                <span class="search-icon">🔍</span>
-            </div>
-            
-            <div class="selection-panel">
-                <div class="selection-panel-head">
-                    <div>
-                        <div class="selection-panel-title">원초 선택</div>
-                        <div class="selection-panel-sub">대표코드 1개를 선택하면 해당 코드의 원초 전체가 생산 상세에서 사용 가능합니다.</div>
-                    </div>
-                </div>
-                <div class="raw-list-helper">
-                    <span>선택 방식: <strong>단일 선택</strong></span>
-                    <span>등록 이력이 있는 대표코드만 표시합니다.</span>
-                </div>
-                <div class="selection-table-wrap">
-                    {% if raw_materials %}
-                    <table class="selection-table" id="rawList">
-                        <thead>
-                            <tr>
-                                <th style="width:52px;">선택</th>
-                                <th style="width:150px;">코드</th>
-                                <th style="width:180px;">원초명</th>
-                                <th>주로 사용된 제품 품목</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for rm in raw_materials %}
-                            <tr data-name="{{ ((rm.code or '') ~ ' ' ~ (rm.name or '') ~ ' ' ~ (rm.product_names or ''))|lower }}">
-                                <td>
-                                    <input type="checkbox" class="selection-check raw-check" value="{{ rm.id }}"
-                                           data-name="{{ ((rm.code or '-') ~ ' / ' ~ (rm.name or '-'))|e }}" onchange="toggleRawSelection(this)">
-                                </td>
-                                <td>
-                                    <div class="selection-name">{{ rm.code or '-' }}</div>
-                                </td>
-                                <td>
-                                    <div class="selection-name">{{ rm.name or '-' }}</div>
-                                </td>
-                                <td>
-                                    <div class="selection-meta" style="margin-top:0;color:inherit;">{{ rm.product_names or '미등록' }}</div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    {% else %}
-                    <div class="selection-empty">등록된 원초가 없습니다. 원초 관리에서 먼저 등록해주세요.</div>
-                    {% endif %}
-                </div>
-            </div>
-            
-            <div style="background:#e8f5e9;border-radius:10px;padding:1rem 1.25rem;margin-top:0.5rem;font-size:0.9rem;color:#2e7d32;">
-                ✅ 원초 1박스당 사용량(속)은 <strong>상품 정보</strong>에서 설정합니다.<br>
-                현재 설정값: <strong>{% if product.sok_per_box or product.sok_per_box == 0 %}{{ "%.4f"|format(product.sok_per_box) }}속{% else %}미설정{% endif %}</strong>
-                {% if not product.sok_per_box or product.sok_per_box == 0 %}
-                — <a href="#" onclick="openProductInfoEdit();document.getElementById('addForm').style.display='none';return false;" style="color:#e67e22;">상품 정보에서 먼저 설정하세요</a>
-                {% endif %}
-            </div>
-            <input type="hidden" name="raw_quantity" id="rawQty" value="{{ product.sok_per_box or 0 }}">
-        </div>
-        
-        <div id="matTab" style="display:none;">
-            <div class="search-container">
-                <input type="text" id="matSearch" placeholder="부자재명/코드 검색..." onkeyup="search('mat')">
-                <span class="search-icon">🔍</span>
-            </div>
-            
-            <div class="selection-panel">
-                <div class="selection-panel-head">
-                    <div>
-                        <div class="selection-panel-title">부자재 선택</div>
-                        <div class="selection-panel-sub">체크박스로 여러 품목을 선택한 뒤, 아래에서 품목별 사용량을 입력해 BOM에 추가합니다.</div>
-                    </div>
-                </div>
-                <div class="selection-table-wrap">
-                    {% if materials %}
-                    <table class="selection-table" id="matList">
-                        <thead>
-                            <tr>
-                                <th style="width:52px;">선택</th>
-                                <th>부자재명</th>
-                                <th style="width:120px;">코드</th>
-                                <th style="width:110px;">분류</th>
-                                <th style="width:90px;">단위</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for m in materials %}
-                            <tr data-name="{{ (m.name ~ ' ' ~ (m.code or ''))|lower }}" data-cat="{{ (m.category or '')|lower }}">
-                                <td>
-                                    <input type="checkbox" class="selection-check"
-                                           value="{{ m.id }}"
-                                           data-name="{{ m.name|e }}"
-                                           data-unit="{{ (m.unit or '')|e }}"
-                                           onchange="toggleMaterialSelection(this)">
-                                </td>
-                                <td>
-                                    <div class="selection-name">{{ m.name }}</div>
-                                    <div class="selection-meta">
-                                        {% if m.supplier_name %}<span>🏭 {{ m.supplier_name }}</span>{% endif %}
-                                    </div>
-                                </td>
-                                <td><span class="selection-code">{{ m.code or '-' }}</span></td>
-                                <td><span class="item-category">{{ m.category }}</span></td>
-                                <td>{{ m.unit }}</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    {% else %}
-                    <div class="selection-empty">등록된 부자재가 없습니다. 부자재 관리에서 먼저 등록해주세요.</div>
-                    {% endif %}
-                </div>
-            </div>
-            
-            <div class="selected-items-list" id="selectedMaterials" style="display:none;">
-                <h3 style="margin-bottom:1rem;">선택된 부자재 (개별 사용량 입력)</h3>
-                <div id="materialRows"></div>
-            </div>
-        </div>
-
-        <div id="componentTab" style="display:none;">
-            <div class="search-container">
-                <input type="text" id="componentSearch" placeholder="반제품명/코드 검색..." onkeyup="search('component')">
-                <span class="search-icon">🔍</span>
-            </div>
-
-            <div class="selection-panel">
-                <div class="selection-panel-head">
-                    <div>
-                        <div class="selection-panel-title">반제품 선택</div>
-                        <div class="selection-panel-sub">세트 완제품 생산에 필요한 반제품을 선택하고, 세트 1개당 필요한 수량을 입력합니다.</div>
-                    </div>
-                </div>
-                <div class="selection-table-wrap">
-                    {% if component_candidates %}
-                    <table class="selection-table" id="componentList">
-                        <thead>
-                            <tr>
-                                <th style="width:52px;">선택</th>
-                                <th>반제품명</th>
-                                <th style="width:120px;">코드</th>
-                                <th style="width:110px;">분류</th>
-                                <th style="width:110px;">현재고</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for comp in component_candidates %}
-                            <tr data-name="{{ (comp.name ~ ' ' ~ (comp.code or ''))|lower }}">
-                                <td>
-                                    <input type="checkbox" class="selection-check"
-                                           value="{{ comp.id }}"
-                                           data-name="{{ comp.name|e }}"
-                                           onchange="toggleComponentSelection(this)">
-                                </td>
-                                <td><div class="selection-name">{{ comp.name }}</div></td>
-                                <td><span class="selection-code">{{ comp.code or '-' }}</span></td>
-                                <td><span class="item-category">반제품</span></td>
-                                <td><span class="selection-stock">{{ "%.1f"|format(comp.current_stock or 0) }} EA</span></td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    {% else %}
-                    <div class="selection-empty">등록된 세트 반제품이 없습니다. 상품 관리에서 세트 반제품으로 먼저 등록해주세요.</div>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div class="selected-items-list" id="selectedComponents" style="display:none;">
-                <h3 style="margin-bottom:1rem;">선택된 반제품 (세트 1개당 필요 수량)</h3>
-                <div id="componentRows"></div>
-            </div>
-        </div>
-        
-        <div style="text-align:right;margin-top:1.5rem;">
-            <button type="button" class="btn btn-secondary" onclick="closeForm()">취소</button>
-            <button type="submit" class="btn">추가하기</button>
-        </div>
-    </form>
-</div>
+{% set registered_raw = bom_items|selectattr('linked_raw_id')|map(attribute='raw_code')|list %}
+{% include '_bom_picker.html' %}
 {% endif %}
 
 <div class="card bom-list-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.8rem;flex-wrap:wrap;margin-bottom:1.5rem;">
-        <h2>등록된 BOM</h2>
-        {% if can_prod %}<button class="btn" onclick="openForm()">+ BOM 추가</button>{% endif %}
-    </div>
-    
-    {% if bom_items %}
-    <div class="bom-table-wrap">
-    <table><thead><tr><th>카테고리</th><th>부자재/원초</th><th>입고일/자호</th><th>1박스당 사용량</th><th>100박스 생산 시</th><th>관리</th></tr></thead>
-    <tbody>{% for item in bom_items %}
-    <tr>
-        {% set cat = item.category or '원초' %}
-        {% if item.component_product_id %}
-            {% set cat = '반제품' %}
+    <div class="bom-toolbar">
+        <h2>등록된 BOM <small>{{ bom_items|length }}건</small></h2>
+        {% if bom_items %}
+        <label>생산 수량 <input id="bomBoxes" aria-describedby="bomInputHint" type="number" min="1" step="1" value="100" required> {{ '세트' if is_finished_set else '박스' }}</label>
         {% endif %}
+        {% if can_prod %}<button type="button" id="bomAdd" class="btn" aria-haspopup="dialog">＋ BOM 추가</button>{% endif %}
+    </div>
+    {% if bom_items %}
+    <p id="bomInputHint" class="bom-warning" role="status" hidden>생산 수량은 1 이상의 정수로 입력하세요.</p>
+    <div class="bom-table-wrap">
+    <table aria-label="BOM 및 생산 소요량">
+    <thead><tr><th>분류</th><th>원초 · 부자재 · 반제품</th><th>1{{ '세트' if is_finished_set else '박스' }}당 사용량</th><th>예상 소요량</th>{% if can_prod %}<th>관리</th>{% endif %}</tr></thead>
+    <tbody>{% for item in bom_items %}
+    <tr class="bom-line" id="bom-line-{{ item.id }}">
+        {% set cat = '원초' if item.raw_material_id else ('반제품' if item.component_product_id else item.category or '기타') %}
+        {% set inactive = (cat == '실리카' and silica_options|length > 1 and item.material_id != effective_selected_silica_id) or (cat == '파우치' and pouch_options|length > 1 and item.material_id != effective_selected_pouch_id) %}
+        {% set missing = item.raw_material_id and not item.linked_raw_id %}
         {% set cat_class = 'bom-cat-other' %}
         {% if item.raw_material_id %}
             {% set cat_class = 'bom-cat-raw' %}
@@ -494,71 +248,55 @@
         {% endif %}
         <td><span class="bom-category-badge {{ cat_class }}">{{ cat }}</span></td>
         <td>
-            <strong>{% if item.raw_material_display_name %}{{ item.raw_material_display_name }}{% elif item.component_product_name %}{{ item.component_product_name }}{% else %}{{ item.material_name }}{% endif %}</strong>
-            {% if not item.raw_material_id and cat == '실리카' and item.material_id == effective_selected_silica_id %}
-            <span class="silica-choice-badge">생산 사용</span>
-            {% elif not item.raw_material_id and cat == '파우치' and item.material_id == effective_selected_pouch_id %}
-            <span class="silica-choice-badge">생산 사용</span>
+            {% if missing %}
+                <strong class="bom-warning">원초 연결 오류 · ID {{ item.raw_material_id }}</strong>
+                <small>{{ '수정에서 원초를 다시 선택하세요.' if can_prod else '생산 담당자에게 재연결을 요청하세요.' }}</small>
+            {% elif item.raw_material_id %}
+                <strong>{{ item.raw_material_display_name or '이름 미등록' }}</strong>
+                <small>{{ item.raw_code }}{% if item.raw_receiving_date %} · 입고 {{ item.raw_receiving_date }}{% endif %}{% if item.raw_car_number %} · 자호 {{ item.raw_car_number }}{% endif %}</small>
             {% elif item.component_product_id %}
-            <span class="silica-choice-badge">현재고 {{ "%.1f"|format(item.component_current_stock or 0) }} EA</span>
-            {% endif %}
-        </td>
-        <td>
-            {% if item.raw_material_id %}
-                <div style="font-size:0.85rem;color:#666;">
-                    {% if item.raw_receiving_date %}<div>📅 {{ item.raw_receiving_date }}</div>{% endif %}
-                    {% if item.raw_car_number %}<div>🚗 {{ item.raw_car_number }}</div>{% endif %}
-                    {% if not item.raw_receiving_date and not item.raw_car_number %}-{% endif %}
-                </div>
+                <strong>{{ item.component_product_name or '반제품 연결 확인' }}</strong>
+                <small>{{ item.component_product_code or '' }} · 현재고 {{ item.component_current_stock }} EA</small>
             {% else %}
-                <span style="color:#ccc;">-</span>
+                <strong>{{ item.material_name or '부자재 연결 확인' }}</strong>
+                {% if inactive %}<small>생산 제외</small>
+                {% elif cat in ['실리카','파우치'] %}<span class="silica-choice-badge">생산 사용</span>{% endif %}
             {% endif %}
         </td>
-        <td>
-            {% if item.raw_material_id %}
-                {# 원초: products.sok_per_box 사용 #}
-                {% if product.sok_per_box and product.sok_per_box > 0 %}
-                <span style="color:#667eea;font-weight:600;">{{ "%.4f"|format(product.sok_per_box) }}속</span>
-                <span style="color:#aaa;font-size:0.78rem;">(상품 설정값)</span>
-                {% else %}
-                <span style="color:#e74c3c;font-size:0.85rem;">⚠️ 미설정</span>
-                {% endif %}
-            {% else %}
-                {% if item.quantity_per_box_expr %}
-                {{ item.quantity_per_box_expr }} <span style="color:#64748b;font-size:0.8rem;">({{ "%.6f"|format(item.quantity_per_box) }})</span> {{ item.unit or ('EA' if item.component_product_id else '') }}
-                {% else %}
-                {{ "%.6f"|format(item.quantity_per_box) }} {{ item.unit or ('EA' if item.component_product_id else '') }}
-                {% endif %}
-            {% endif %}
+        {% set qty = product.sok_per_box if item.raw_material_id else item.quantity_per_box %}
+        {% set unit = '속' if item.raw_material_id else (item.unit or ('EA' if item.component_product_id else '')) %}
+        <td data-label="기준 사용량">
+            {% if qty %}
+            {{ ('%.6f'|format(qty)).rstrip('0').rstrip('.') }} {{ unit }}
+            {% if item.raw_material_id %}<small>상품 설정값</small>
+            {% elif item.quantity_per_box_expr %}<small>{{ item.quantity_per_box_expr }}</small>{% endif %}
+            {% else %}<span class="bom-warning">미설정</span>{% endif %}
         </td>
-        <td style="color:#999;">
-            {% if item.raw_material_id and product.sok_per_box %}
-                {{ "%.4f"|format(product.sok_per_box * 100) }}속
-            {% elif not item.raw_material_id %}
-                {{ "%.2f"|format(item.quantity_per_box * 100) }}
-            {% else %}-{% endif %}
+        <td data-label="예상 소요량">
+            {% if inactive %}제외{% elif qty %}<span data-qty="{{ qty }}" data-unit="{{ unit }}"></span>{% else %}–{% endif %}
         </td>
+        {% if can_prod %}
         <td>
-            {% if can_prod %}
-            <button type="button" class="btn btn-small" style="background:#0f766e;" onclick="toggleBomEdit({{ item.id }})">수정</button>
+            <button type="button" class="btn btn-small" aria-expanded="false" aria-controls="bom_edit_{{ item.id }}" onclick="toggleBomEdit({{ item.id }})">수정</button>
             <form method="POST" action="/bom/{{ item.id }}/delete" style="display:inline;">
                 <input type="hidden" name="return_to" value="{{ return_to }}">
-                <button type="submit" class="btn btn-small btn-danger" onclick="return confirm('삭제?')">삭제</button>
+                <button type="submit" class="btn btn-small btn-danger" data-delete-bom>삭제</button>
             </form>
-            {% endif %}
         </td>
+        {% endif %}
     </tr>
     {% if can_prod %}
-    <tr id="bom_edit_{{ item.id }}" style="display:none;background:#f8fafc;">
-        <td colspan="6" style="padding:0.75rem 1rem;">
+    <tr id="bom_edit_{{ item.id }}" hidden>
+        <td colspan="5" style="padding:0.75rem 1rem;">
             {% if item.raw_material_id %}
             <form method="POST" action="/bom/{{ item.id }}/update" class="bom-inline-edit">
                 <input type="hidden" name="return_to" value="{{ return_to }}">
                 <strong style="min-width:72px;">원초 변경</strong>
                 <select name="raw_material_id" required style="min-width:260px;">
+                    <option value="" disabled {{ "selected" if missing }}>원초를 선택하세요</option>
                     {% for rm in raw_materials %}
-                    <option value="{{ rm.id }}" {% if (item.raw_code or '') == (rm.code or '') %}selected{% endif %}>
-                        {{ rm.code or '-' }}
+                    <option value="{{ rm.id }}" {{ "disabled" if rm.code in registered_raw and (missing or item.raw_code != rm.code) }} {% if not missing and item.raw_code == rm.code %}selected{% endif %}>
+                        {{ rm.code }} · {{ rm.name or '이름 미등록' }}
                     </option>
                     {% endfor %}
                 </select>
@@ -569,9 +307,9 @@
             <form method="POST" action="/bom/{{ item.id }}/update" class="bom-inline-edit">
                 <input type="hidden" name="return_to" value="{{ return_to }}">
                 <strong style="min-width:72px;">사용량 수정</strong>
-                <input type="text" inputmode="decimal" name="quantity_per_box"
+                <input type="text" aria-label="사용량" name="quantity_per_box"
                        value="{{ item.quantity_per_box_expr or item.quantity_per_box }}" required style="width:180px;" placeholder="예: 1/3 또는 0.333333">
-                <span style="color:#475569;">{{ item.unit or ('EA' if item.component_product_id else '') }} / BOX</span>
+                <span class="bom-edit-unit">{{ item.unit or ('EA' if item.component_product_id else '') }} / {{ '세트' if is_finished_set else '박스' }}</span>
                 <button type="submit" class="btn btn-small">저장</button>
                 <button type="button" class="btn btn-small btn-secondary" onclick="toggleBomEdit({{ item.id }})">취소</button>
             </form>
@@ -615,103 +353,40 @@
 {% endif %}
 
 <script>
-let selectedRawId=null;
-let selectedMaterials=[];
-let selectedComponents=[];
+const boxes = document.getElementById('bomBoxes');
+if (boxes) {
+    const formatter = new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 6});
+    const amounts = document.querySelectorAll('.bom-line [data-qty][data-unit]');
+    function calculateBom() {
+        const valid = boxes.validity.valid && Number.isSafeInteger(boxes.valueAsNumber);
+        boxes.setAttribute('aria-invalid', String(!valid));
+        document.getElementById('bomInputHint').hidden = valid;
+        for (const amount of amounts) {
+            amount.textContent = valid
+                ? formatter.format(Number(amount.dataset.qty) * boxes.valueAsNumber) + ' ' + amount.dataset.unit
+                : '–';
+        }
+    }
+    boxes.addEventListener('input', calculateBom);
+    calculateBom();
+}
+{% if can_prod %}
 let pendingSilicaValue=null;
 let pendingPouchValue=null;
-
-function openForm(){
-    document.getElementById('addForm').style.display='block';
-    switchTab({{ ('component' if is_finished_set else 'raw')|tojson }});
-}
 
 function toggleBomEdit(bomId){
     const row = document.getElementById(`bom_edit_${bomId}`);
     if(!row) return;
-    const next = row.style.display === 'none' || row.style.display === '' ? 'table-row' : 'none';
-    row.style.display = next;
-}
-
-function switchTab(type){
-    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-    const targetBtn = document.querySelector(`.tab-btn[data-tab="${type}"]`);
-    if(targetBtn) targetBtn.classList.add('active');
-    document.getElementById('itemType').value=type;
-    const rawTab = document.getElementById('rawTab');
-    if(rawTab) rawTab.style.display=type==='raw'?'block':'none';
-    document.getElementById('matTab').style.display=type==='material'?'block':'none';
-    document.getElementById('componentTab').style.display=type==='component'?'block':'none';
-}
-
-function toggleRawSelection(input){
-    document.querySelectorAll('.raw-check').forEach(cb=>{
-        if(cb!==input) cb.checked=false;
-        const row = cb.closest('tr');
-        if(row) row.classList.toggle('selected', cb.checked);
-    });
-    selectedRawId = input.checked ? Number(input.value) : null;
-}
-
-function toggleMaterialSelection(input){
-    const id = Number(input.value);
-    const name = input.dataset.name || '';
-    const unit = input.dataset.unit || '';
-    const row = input.closest('tr');
-    if(row) row.classList.toggle('selected', input.checked);
-
-    const exists=selectedMaterials.find(m=>m.id===id);
-    if(input.checked){
-        if(!exists){
-            selectedMaterials.push({id,name,unit,quantity:''});
-        }
-    }else{
-        selectedMaterials=selectedMaterials.filter(m=>m.id!==id);
-    }
-    updateMaterialList();
-}
-
-function toggleComponentSelection(input){
-    const id = Number(input.value);
-    const name = input.dataset.name || '';
-    const row = input.closest('tr');
-    if(row) row.classList.toggle('selected', input.checked);
-
-    if(input.checked){
-        if(!selectedComponents.find(item => item.id === id)){
-            selectedComponents.push({id, name});
-        }
+    row.hidden = !row.hidden;
+    const trigger = row.previousElementSibling.querySelector('button');
+    trigger.setAttribute('aria-expanded', String(!row.hidden));
+    if (row.hidden) {
+        row.querySelector('form').reset();
+        row.querySelector('select,input:not([type=hidden])').setCustomValidity('');
+        trigger.focus();
     } else {
-        selectedComponents = selectedComponents.filter(item => item.id !== id);
+        row.querySelector('select,input:not([type=hidden])').focus();
     }
-    renderComponentRows();
-}
-
-function renderComponentRows(){
-    const wrap = document.getElementById('selectedComponents');
-    const rows = document.getElementById('componentRows');
-    if(!wrap || !rows) return;
-    if(!selectedComponents.length){
-        wrap.style.display='none';
-        rows.innerHTML='';
-        return;
-    }
-    wrap.style.display='block';
-    rows.innerHTML = selectedComponents.map((item, idx) => `
-        <div class="selected-material-row">
-            <input type="hidden" name="component_ids[]" value="${item.id}">
-            <div><strong>${item.name}</strong><div style="font-size:0.82rem;color:#64748b;">세트 1개당 필요 수량</div></div>
-            <div style="display:flex;align-items:center;gap:0.5rem;">
-                <input type="text" name="component_quantities[]" required placeholder="예: 5" style="width:140px;">
-                <span>EA</span>
-            </div>
-        </div>
-    `).join('');
-}
-
-function removeMaterial(id){
-    selectedMaterials=selectedMaterials.filter(m=>m.id!==id);
-    updateMaterialList();
 }
 
 function handleSilicaSelectionChange(){
@@ -822,129 +497,7 @@ function submitPouchSelection(scope){
     form.submit();
 }
 
-function updateMaterialList(){
-    const container=document.getElementById('materialRows');
-    const listDiv=document.getElementById('selectedMaterials');
-    
-    if(selectedMaterials.length===0){
-        listDiv.style.display='none';
-        return;
-    }
-    
-    listDiv.style.display='block';
-    container.innerHTML=selectedMaterials.map(m=>`
-        <div class="selected-item-row">
-            <div class="name">${m.name}</div>
-            <input type="text" inputmode="decimal" placeholder="예: 1/3 또는 0.333333" class="qty-input" 
-                   data-id="${m.id}" onchange="updateQty(${m.id},this.value)" value="${m.quantity}">
-            <span style="color:#666;">${m.unit}</span>
-            <button type="button" class="remove-btn" onclick="removeMaterial(${m.id})">✕</button>
-        </div>
-    `).join('');
-}
-
-function updateQty(id,value){
-    const item=selectedMaterials.find(m=>m.id===id);
-    if(item)item.quantity=value;
-}
-
-function search(type){
-    const inputId = type==='raw' ? 'rawSearch' : (type==='component' ? 'componentSearch' : 'matSearch');
-    const searchText=document.getElementById(inputId).value.toLowerCase();
-    const rows=document.querySelectorAll(`#${type}List tbody tr`);
-    rows.forEach(row=>{
-        const name=row.getAttribute('data-name')||'';
-        const cat=row.getAttribute('data-cat')||'';
-        row.style.display=(name.includes(searchText)||cat.includes(searchText))?'table-row':'none';
-    });
-}
-
-document.getElementById('bomForm').onsubmit=function(e){
-    const type=document.getElementById('itemType').value;
-    
-    if(type==='raw'){
-        if(!selectedRawId){
-            alert('원초를 선택해주세요.');
-            e.preventDefault();
-            return false;
-        }
-        const qty=document.getElementById('rawQty').value;
-        if(!qty || !isPositiveBomQuantity(qty)){
-            alert('사용량을 입력해주세요.');
-            e.preventDefault();
-            return false;
-        }
-        
-        const input=document.createElement('input');
-        input.type='hidden';input.name='raw_id';input.value=selectedRawId;
-        this.appendChild(input);
-    }else if(type==='material'){
-        if(selectedMaterials.length===0){
-            alert('부자재를 선택해주세요.');
-            e.preventDefault();
-            return false;
-        }
-        
-        for(let m of selectedMaterials){
-            if(!m.quantity || !isPositiveBomQuantity(m.quantity)){
-                alert(`${m.name}의 사용량을 입력해주세요.`);
-                e.preventDefault();
-                return false;
-            }
-        }
-        
-        selectedMaterials.forEach(m=>{
-            const idInput=document.createElement('input');
-            idInput.type='hidden';idInput.name='mat_ids[]';idInput.value=m.id;
-            this.appendChild(idInput);
-            
-            const qtyInput=document.createElement('input');
-            qtyInput.type='hidden';qtyInput.name='mat_quantities[]';qtyInput.value=m.quantity;
-            this.appendChild(qtyInput);
-        });
-    }else if(type==='component'){
-        if(selectedComponents.length===0){
-            alert('반제품을 선택해주세요.');
-            e.preventDefault();
-            return false;
-        }
-        const quantityInputs = this.querySelectorAll('input[name=\"component_quantities[]\"]');
-        for(let i=0;i<quantityInputs.length;i+=1){
-            if(!isPositiveBomQuantity(quantityInputs[i].value)){
-                alert('반제품 사용 수량을 입력해주세요.');
-                e.preventDefault();
-                return false;
-            }
-        }
-    }
-    
-    return true;
-};
-
-function isPositiveBomQuantity(value){
-    const text = String(value || '').trim().replace(/\s+/g, '');
-    if(!text) return false;
-    if(text.includes('/')){
-        const parts = text.split('/');
-        if(parts.length !== 2) return false;
-        const numerator = Number(parts[0]);
-        const denominator = Number(parts[1]);
-        return Number.isFinite(numerator) && Number.isFinite(denominator) && denominator !== 0 && (numerator / denominator) > 0;
-    }
-    const numberValue = Number(text);
-    return Number.isFinite(numberValue) && numberValue > 0;
-}
-
-function closeForm(){
-    document.getElementById('addForm').style.display='none';
-    selectedRawId=null;
-    selectedMaterials=[];
-    selectedComponents=[];
-    document.querySelectorAll('.selection-check').forEach(cb=>cb.checked=false);
-    document.querySelectorAll('#rawList tbody tr, #matList tbody tr, #componentList tbody tr').forEach(row=>row.classList.remove('selected'));
-    updateMaterialList();
-    renderComponentRows();
-}
+{% endif %}
 </script>
 {% endblock %}
 
@@ -963,9 +516,17 @@ function closeProductInfoEdit() {
     const summary = document.querySelector('.product-info-summary');
     const editor = document.getElementById('editProductInfo');
     const button = document.getElementById('editProductInfoButton');
-    if (editor) editor.style.display = 'none';
+    if (editor) {
+        editor.style.display = 'none';
+        const form = editor.querySelector('form');
+        form.reset();
+        form.elements.category.dispatchEvent(new Event('change'));
+        editor.querySelectorAll('.sok-multi-row[data-added]').forEach(row => row.remove());
+        document.getElementById('addSokValueBtn').style.display =
+            editor.querySelectorAll('.sok-multi-row').length >= 3 ? 'none' : '';
+    }
     if (summary) summary.style.display = 'grid';
-    if (button) button.style.display = '';
+    if (button) { button.style.display = ''; button.focus(); }
 }
 
 function addSokPerBoxField() {
@@ -981,10 +542,11 @@ function addSokPerBoxField() {
     const nextSheetName = current === 1 ? 'sheets_per_pack_2' : 'sheets_per_pack_3';
     const row = document.createElement('div');
     row.className = 'sok-multi-row';
+    row.dataset.added = 'true';
     row.innerHTML = `
         <div>
             <span class="mini-label">추가 원초량</span>
-            <input type="number" name="${nextName}" step="0.0001" placeholder="추가 원초량">
+            <input type="number" name="${nextName}" min="0" step="0.0001" placeholder="추가 원초량">
         </div>
         <div>
             <span class="mini-label">추가 매수</span>
@@ -998,9 +560,22 @@ function addSokPerBoxField() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    const form = document.querySelector('#editProductInfo form');
+    if (!form) return;
+    const {category, set_item_type: type} = form.elements;
+    function updatePackFields() {
+        const set = category.value === '세트';
+        type.closest('.form-group').hidden = type.disabled = !set;
+        const finished = set && type.value === 'finished';
+        for (const group of form.querySelectorAll('[data-pack]')) {
+            group.hidden = finished;
+            group.querySelectorAll('input,select').forEach(field => field.disabled = finished);
+        }
+    }
+    category.onchange = type.onchange = updatePackFields;
+    updatePackFields();
     const wrap = document.getElementById('sokPerBoxFields');
     const btn = document.getElementById('addSokValueBtn');
-    if (!wrap || !btn) return;
     if (wrap.querySelectorAll('.sok-multi-row').length >= 3) {
         btn.style.display = 'none';
     }

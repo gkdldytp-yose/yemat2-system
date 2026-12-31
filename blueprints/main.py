@@ -1,4 +1,5 @@
-﻿from flask import Blueprint, render_template, request, redirect, url_for, session, flash
+﻿from todo_markup import prepare_todo_detail
+from flask import Blueprint, render_template, request, redirect, url_for, session, flash
 import json
 from datetime import datetime, date, timedelta
 
@@ -184,214 +185,104 @@ def prefill_shortage_issues():
     return redirect(url_for('materials.materials', req_tab='issue', issue_status='pending'))
 
 
-@bp.route('/dashboard/todos', methods=['POST'])
+def _todo_response(error=None, todo_id=None):
+    if request.headers.get('Accept') == 'application/json':
+        return {'ok': not error, 'message': error, 'id': todo_id}, 409 if error else 200
+    if error:
+        flash(error, 'warning')
+    target = request.form.get('next') or ''
+    if not target.startswith('/') or target.startswith('//') or '\\' in target:
+        target = url_for('main.index') + '#todo-messenger'
+    return redirect(target)
+
+
+def _write_todo(action, todo_id=None):
+    workplace = get_workplace()
+    username = session['user'].get('username')
+    form = request.form
+    if not workplace or not username or form.get('workplace', workplace) != workplace:
+        return _todo_response('작업장이 변경되었습니다. 목록을 다시 열어 주세요.')
+    if action in ('create','edit'):
+        title = (form.get('title') or '').strip()
+        if not title or len(title) > 120:
+            return _todo_response('제목을 1~120자로 입력해 주세요.')
+        try:
+            text, html = prepare_todo_detail(form.get('detail'), form.get('detail_format') == 'html')
+        except ValueError as error:
+            return _todo_response(str(error))
+        due = (form.get('due_date') or '').strip()
+        if due and not _parse_dashboard_todo_due_date(due):
+            return _todo_response('마감일을 확인해 주세요.')
+        announcement = form.get('is_announcement') in ('1','true','on','yes')
+        private = form.get('is_private') in ('1','true','on','yes')
+        if announcement and (not _is_todo_admin() or private):
+            return _todo_response('전체 공지는 관리자만 공개로 등록할 수 있습니다.')
+        values = dict(title=title, detail=text, detail_html=html,
+                      importance=_normalize_todo_importance(form.get('importance')) or None,
+                      due_date=due or None, is_announcement=int(announcement), is_private=int(private))
+    else:
+        values = {}
+    now = now_local().strftime('%Y-%m-%d %H:%M:%S')
+    with db_transaction(mode='IMMEDIATE') as conn:
+        existing = {}
+        if action != 'create':
+            row = conn.execute('''SELECT * FROM dashboard_todos
+                WHERE id=? AND (workplace=? OR is_announcement=1)''', (todo_id, workplace)).fetchone()
+            if not row or not _can_manage_dashboard_todo(username, dict(row)):
+                return _todo_response('업무를 찾을 수 없거나 변경 권한이 없습니다.')
+            existing = dict(row)
+            if form.get('revision') is not None and form.get('revision') != str(existing['revision']):
+                return _todo_response('다른 변경 사항이 있습니다. 새로고침 후 다시 확인해 주세요.')
+            if action == 'delete':
+                conn.execute('DELETE FROM dashboard_todos WHERE id=?', (todo_id,))
+                return _todo_response(todo_id=todo_id)
+            if action == 'edit' and existing['is_announcement'] and not announcement and not _is_todo_owner(username, existing['created_by']):
+                return _todo_response('다른 관리자가 작성한 공지는 공개 범위를 바꿀 수 없습니다.')
+            values.update(revision=existing['revision']+1, updated_at=now)
+        status = form.get('todo_status')
+        if not status and action == 'toggle':
+            status = 'completed' if form.get('is_done') in ('1','true','on','yes') else 'processing'
+        status = _normalize_todo_status(status, existing.get('todo_status') or 'processing')
+        done = status == 'completed'
+        values.update(todo_status=status, is_done=int(done),
+                      done_by=(existing.get('done_by') or username) if done else None,
+                      done_at=(existing.get('done_at') or now) if done else None)
+        # Column names come only from the fixed field sets above.
+        if action == 'create':
+            values.update(workplace=workplace, created_by=username, created_at=now)
+            columns = ','.join(values)
+            placeholders = ','.join('?' for _ in values)
+            todo_id = conn.execute(f'INSERT INTO dashboard_todos ({columns}) VALUES ({placeholders})',
+                                   list(values.values())).lastrowid
+        else:
+            assignments = ','.join(f'{key}=?' for key in values)
+            conn.execute(f'UPDATE dashboard_todos SET {assignments} WHERE id=?', [*values.values(), todo_id])
+    return _todo_response(todo_id=todo_id)
+
+
+@bp.post('/dashboard/todos')
 @login_required
 def create_dashboard_todo():
-    workplace = get_workplace()
-    username = (session.get('user') or {}).get('username')
-    title = (request.form.get('title') or '').strip()
-    detail = (request.form.get('detail') or '').strip()
-    importance = _normalize_todo_importance(request.form.get('importance'))
-    todo_status = _normalize_todo_status(request.form.get('todo_status'))
-    is_announcement = (request.form.get('is_announcement') or '').strip() in ('1', 'true', 'on', 'yes')
-    is_private = (request.form.get('is_private') or '').strip() in ('1', 'true', 'on', 'yes')
-    due_date_raw = (request.form.get('due_date') or '').strip()
-    due_date = _parse_dashboard_todo_due_date(due_date_raw)
+    return _write_todo('create')
 
-    if not title:
-        flash('제목을 입력해 주세요.', 'warning')
-        return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-    if due_date_raw and due_date is None:
-        flash('올바른 마감일을 입력해 주세요.', 'warning')
-        return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-    if is_announcement and not _is_todo_admin():
-        flash('공지는 관리자만 등록할 수 있습니다.', 'warning')
-        return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-    if is_announcement and is_private:
-        flash('공지는 나만보기 메모로 등록할 수 없습니다.', 'warning')
-        return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
 
-    with db_transaction() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            '''
-            INSERT INTO dashboard_todos (workplace, title, detail, importance, due_date, todo_status, is_done, is_announcement, is_private, created_by, done_by, done_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE NULL END)
-            ''',
-            (
-                workplace,
-                title[:120],
-                detail[:2000],
-                importance or None,
-                due_date.isoformat() if due_date else None,
-                todo_status,
-                1 if todo_status == 'completed' else 0,
-                1 if is_announcement else 0,
-                1 if is_private else 0,
-                username,
-                username if todo_status == 'completed' else None,
-                todo_status,
-            ),
-        )
-    return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-
-@bp.route('/dashboard/todos/<int:todo_id>/toggle', methods=['POST'])
+@bp.post('/dashboard/todos/<int:todo_id>/toggle')
 @login_required
 def toggle_dashboard_todo(todo_id):
-    workplace = get_workplace()
-    username = (session.get('user') or {}).get('username')
-    raw_status = (request.form.get('todo_status') or '').strip()
-    if raw_status:
-        todo_status = _normalize_todo_status(raw_status)
-    else:
-        is_done = 1 if (request.form.get('is_done') or '').strip() in ('1', 'true', 'on', 'yes') else 0
-        todo_status = 'completed' if is_done else 'processing'
+    return _write_todo('toggle', todo_id)
 
-    with db_transaction() as conn:
-        cursor = conn.cursor()
-        todo_row = cursor.execute(
-            '''
-            SELECT id, workplace, is_done, todo_status, is_announcement, is_private, created_by
-            FROM dashboard_todos
-            WHERE id = ? AND (workplace = ? OR COALESCE(is_announcement, 0) = 1)
-            ''',
-            (todo_id, workplace),
-        ).fetchone()
-        if not todo_row:
-            flash('할 일을 찾을 수 없습니다.', 'warning')
-            return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-        if not _can_manage_dashboard_todo(username, dict(todo_row)):
-            flash('이 할 일의 상태를 변경할 권한이 없습니다.', 'warning')
-            return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
 
-        cursor.execute(
-            '''
-            UPDATE dashboard_todos
-            SET todo_status = ?,
-                is_done = CASE WHEN ? = 'completed' THEN 1 ELSE 0 END,
-                done_by = CASE WHEN ? = 'completed' THEN ? ELSE NULL END,
-                done_at = CASE
-                    WHEN ? = 'completed' AND COALESCE(done_at, '') = '' THEN CURRENT_TIMESTAMP
-                    WHEN ? = 'completed' THEN done_at
-                    ELSE NULL
-                END
-            WHERE id = ? AND (workplace = ? OR COALESCE(is_announcement, 0) = 1)
-            ''',
-            (todo_status, todo_status, todo_status, username, todo_status, todo_status, todo_id, workplace),
-        )
-    return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-
-@bp.route('/dashboard/todos/<int:todo_id>/edit', methods=['POST'])
+@bp.post('/dashboard/todos/<int:todo_id>/edit')
 @login_required
 def update_dashboard_todo(todo_id):
-    workplace = get_workplace()
-    username = (session.get('user') or {}).get('username')
-    title = (request.form.get('title') or '').strip()
-    detail = (request.form.get('detail') or '').strip()
-    importance = _normalize_todo_importance(request.form.get('importance'))
-    todo_status = _normalize_todo_status(request.form.get('todo_status'))
-    is_announcement = (request.form.get('is_announcement') or '').strip() in ('1', 'true', 'on', 'yes')
-    is_private = (request.form.get('is_private') or '').strip() in ('1', 'true', 'on', 'yes')
-    due_date_raw = (request.form.get('due_date') or '').strip()
-    due_date = _parse_dashboard_todo_due_date(due_date_raw)
+    return _write_todo('edit', todo_id)
 
-    if not title:
-        flash('제목을 입력해 주세요.', 'warning')
-        return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-    if due_date_raw and due_date is None:
-        flash('올바른 마감일을 입력해 주세요.', 'warning')
-        return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-    if is_announcement and not _is_todo_admin():
-        flash('공지는 관리자만 등록할 수 있습니다.', 'warning')
-        return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-    if is_announcement and is_private:
-        flash('공지는 나만보기 메모로 등록할 수 없습니다.', 'warning')
-        return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
 
-    with db_transaction() as conn:
-        cursor = conn.cursor()
-        existing = cursor.execute(
-            '''
-            SELECT id, created_by, is_announcement, is_private
-            FROM dashboard_todos
-            WHERE id = ? AND (workplace = ? OR COALESCE(is_announcement, 0) = 1)
-            ''',
-            (todo_id, workplace),
-        ).fetchone()
-        if not existing:
-            flash('할 일을 찾을 수 없습니다.', 'warning')
-            return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-        if not _can_manage_dashboard_todo(username, dict(existing)):
-            flash('이 할 일을 수정할 권한이 없습니다.', 'warning')
-            return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-
-        cursor.execute(
-            '''
-            UPDATE dashboard_todos
-            SET title = ?,
-                detail = ?,
-                importance = ?,
-                due_date = ?,
-                is_announcement = ?,
-                is_private = ?,
-                todo_status = ?,
-                is_done = CASE WHEN ? = 'completed' THEN 1 ELSE 0 END,
-                done_by = CASE WHEN ? = 'completed' THEN ? ELSE NULL END,
-                done_at = CASE
-                    WHEN ? = 'completed' AND COALESCE(done_at, '') = '' THEN CURRENT_TIMESTAMP
-                    WHEN ? = 'completed' THEN done_at
-                    ELSE NULL
-                END
-            WHERE id = ? AND (workplace = ? OR COALESCE(is_announcement, 0) = 1)
-            ''',
-            (
-                title[:120],
-                detail[:2000],
-                importance or None,
-                due_date.isoformat() if due_date else None,
-                1 if is_announcement else 0,
-                1 if is_private else 0,
-                todo_status,
-                todo_status,
-                todo_status,
-                username,
-                todo_status,
-                todo_status,
-                todo_id,
-                workplace,
-            ),
-        )
-    return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-
-@bp.route('/dashboard/todos/<int:todo_id>/delete', methods=['POST'])
+@bp.post('/dashboard/todos/<int:todo_id>/delete')
 @login_required
 def delete_dashboard_todo(todo_id):
-    workplace = get_workplace()
-    username = (session.get('user') or {}).get('username')
-    with db_transaction() as conn:
-        cursor = conn.cursor()
-        existing = cursor.execute(
-            '''
-            SELECT id, created_by, is_announcement, is_private
-            FROM dashboard_todos
-            WHERE id = ? AND (workplace = ? OR COALESCE(is_announcement, 0) = 1)
-            ''',
-            (todo_id, workplace),
-        ).fetchone()
-        if not existing:
-            flash('할 일을 찾을 수 없습니다.', 'warning')
-            return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-        if not _can_manage_dashboard_todo(username, dict(existing)):
-            flash('이 할 일을 삭제할 권한이 없습니다.', 'warning')
-            return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
-        cursor.execute(
-            '''
-            DELETE FROM dashboard_todos
-            WHERE id = ? AND (workplace = ? OR COALESCE(is_announcement, 0) = 1)
-            ''',
-            (todo_id, workplace),
-        )
-    return redirect(request.form.get('next') or request.referrer or url_for('main.index'))
+    return _write_todo('delete', todo_id)
+
 
 @bp.route('/dashboard')
 @bp.route('/')

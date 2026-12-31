@@ -1,5 +1,6 @@
 ﻿from flask import Blueprint, render_template, request, redirect, url_for, session, send_file
 import sqlite3
+import math
 
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from fractions import Fraction
@@ -329,9 +330,9 @@ def _parse_bom_quantity_input(raw_value):
     normalized = text.replace(' ', '')
     try:
         value = float(Fraction(normalized))
-    except (ValueError, ZeroDivisionError):
+    except (ValueError, ZeroDivisionError, OverflowError):
         raise ValueError('사용량은 숫자 또는 1/3 같은 분수 형태로 입력해주세요.')
-    if value <= 0:
+    if not math.isfinite(value) or value <= 0:
         raise ValueError('사용량은 0보다 커야 합니다.')
     expr = normalized if '/' in normalized else ''
     return float(value), expr
@@ -481,8 +482,11 @@ def products():
     with db_connection() as conn:
         cursor = conn.cursor()
         query = '''
-            SELECT p.*, COUNT(b.id) as bom_count
+            SELECT p.*, COUNT(b.id) as bom_count,
+                   MAX(CASE WHEN b.raw_material_id IS NOT NULL AND rm.id IS NULL
+                            THEN 1 ELSE 0 END) AS missing_raw
             FROM products p LEFT JOIN bom b ON p.id = b.product_id
+            LEFT JOIN raw_materials rm ON rm.id = b.raw_material_id
             WHERE p.workplace = ?
         '''
         params = [workplace]
@@ -674,11 +678,18 @@ def add_product():
     category = (request.form.get('category') or '기타').strip() or '기타'
     set_item_type = _normalize_set_item_type(request.form.get('set_item_type'), category)
     try:
+        if not name:
+            raise ValueError('상품명을 입력해주세요.')
+        expiry_months = _parse_positive_int_field(request.form.get('expiry_months', 12), '소비기한')
+        if expiry_months > 12:
+            raise ValueError('소비기한은 1~12개월로 입력해주세요.')
+        sok_per_box = 0
         if set_item_type == 'finished':
             box_quantity = 1
             sheets_per_pack = 0
             cuts_per_sheet = 0
         else:
+            sok_per_box = _parse_non_negative_float_field(request.form.get('sok_per_box') or '0', '박스당 원초')
             box_quantity = _parse_positive_int_field(request.form.get('box_quantity', 1), '박스당 낱봉')
             sheets_per_pack = _parse_positive_int_field(request.form.get('sheets_per_pack', 24), '매수')
             cuts_per_sheet = _parse_cuts_per_sheet_field(request.form.get('cuts_per_sheet', 9), '절단')
@@ -695,9 +706,9 @@ def add_product():
                 if cursor.fetchone():
                     raise ValueError(f'이미 사용 중인 코드입니다: {code}')
             cursor.execute('''
-                INSERT INTO products (name, code, description, box_quantity, category, workplace, sheets_per_pack, cuts_per_sheet, set_item_type)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (name, code, description, box_quantity, category, workplace, sheets_per_pack, cuts_per_sheet, set_item_type))
+                INSERT INTO products (name, code, description, box_quantity, category, workplace, sheets_per_pack, cuts_per_sheet, set_item_type, sok_per_box, expiry_months)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (name, code, description, box_quantity, category, workplace, sheets_per_pack, cuts_per_sheet, set_item_type, sok_per_box, expiry_months))
         return redirect(url_for('products.products'))
     except ValueError as e:
         return f"<meta charset='utf-8'><script>alert({e.args[0]!r}); history.back();</script>"
@@ -753,6 +764,8 @@ def product_bom(product_id):
 
         cursor.execute('SELECT * FROM products WHERE id = ?', (product_id,))
         product = cursor.fetchone()
+        if not product:
+            return redirect(url_for('products.products'))
         silica_options = _load_product_silica_options(cursor, product_id)
         pouch_options = _load_product_pouch_options(cursor, product_id)
         with localcontext() as context:
@@ -776,11 +789,12 @@ def product_bom(product_id):
                    cp.code as component_product_code,
                    COALESCE(cps.current_stock, 0) as component_current_stock,
                    rm.name as raw_material_display_name,
-                   rm.code as raw_code,
+                   rm.id as linked_raw_id,
+                   COALESCE(NULLIF(TRIM(rm.code), ''), printf('RM%05d', rm.id)) as raw_code,
                    rm.lot as raw_lot,
                    rm.sheets_per_sok,
                     rm.receiving_date as raw_receiving_date,
-                    rm.car_number as raw_car_number
+                    COALESCE(NULLIF(TRIM(rm.ja_ho), ''), rm.car_number) as raw_car_number
             FROM bom b
             LEFT JOIN materials m ON b.material_id = m.id
             LEFT JOIN products cp ON cp.id = b.component_product_id
@@ -805,9 +819,9 @@ def product_bom(product_id):
                 grouped_bom_items.append(item)
                 continue
 
-            raw_code = (item['raw_code'] or '').strip()
+            raw_code = item['raw_code'] if item['linked_raw_id'] else ''
             if not raw_code:
-                raw_code = f"RM{item['raw_material_id']:05d}"
+                raw_code = ('missing', item['raw_material_id'])
 
             existing_index = raw_item_indexes.get(raw_code)
             if existing_index is None:
@@ -907,90 +921,91 @@ def update_product_info(product_id):
 @bp.route('/products/<int:product_id>/bom/add-individual', methods=['POST'])
 @role_required('production')
 def add_bom_individual(product_id):
-    item_type = request.form.get('item_type')
-
+    form = request.form
+    item_type = form.get('item_type')
+    batch = item_type == 'batch'
+    workplace = get_workplace()
     try:
         with db_transaction() as conn:
             cursor = conn.cursor()
-            if item_type == 'raw':
-                raw_id = request.form.get('raw_id')
-                qty, qty_expr = _parse_bom_quantity_input(request.form.get('raw_quantity'))
-
-                cursor.execute(
-                    '''
-                    SELECT COALESCE(NULLIF(TRIM(code), ''), printf('RM%05d', id)) as code
-                    FROM raw_materials
-                    WHERE id = ?
-                    ''',
-                    (raw_id,),
-                )
-                selected = cursor.fetchone()
-                if not selected:
-                    return '?좏깮???먯큹 肄붾뱶媛 ?놁뒿?덈떎.', 400
-                raw_code = selected['code']
-
-                cursor.execute(
-                    '''
-                    SELECT b.id
-                    FROM bom b
-                    JOIN raw_materials rm ON rm.id = b.raw_material_id
+            product = cursor.execute(
+                'SELECT * FROM products WHERE id = ? AND workplace = ?', (product_id, workplace)
+            ).fetchone()
+            if not product:
+                raise ValueError('현재 작업장의 상품을 찾을 수 없습니다.')
+            saved = 0
+            raw_id = form.get('raw_id')
+            if item_type == 'raw' or (batch and raw_id):
+                if _is_finished_set_product(dict(product)):
+                    raise ValueError('세트 완제품에는 원초를 직접 추가할 수 없습니다.')
+                qty, _ = _parse_bom_quantity_input(product['sok_per_box'])
+                raw = cursor.execute("""
+                    SELECT COALESCE(NULLIF(TRIM(code), ''), printf('RM%05d', id)) AS code
+                    FROM raw_materials WHERE id = ?
+                """, (raw_id,)).fetchone()
+                if not raw:
+                    raise ValueError('선택한 원초를 찾을 수 없습니다.')
+                duplicate = cursor.execute("""
+                    SELECT 1 FROM bom b JOIN raw_materials rm ON rm.id = b.raw_material_id
                     WHERE b.product_id = ?
                       AND COALESCE(NULLIF(TRIM(rm.code), ''), printf('RM%05d', rm.id)) = ?
-                    LIMIT 1
-                    ''',
-                    (product_id, raw_code),
-                )
-                row = cursor.fetchone()
-                if row:
-                    cursor.execute('UPDATE bom SET quantity_per_box = ?, quantity_per_box_expr = ?, sok_per_box = ? WHERE id = ?', (qty, qty_expr, qty, row['id']))
-                else:
-                    cursor.execute(
-                        '''
-                        INSERT INTO bom (product_id, raw_material_id, sok_per_box, quantity_per_box, quantity_per_box_expr)
-                        VALUES (?, ?, ?, ?, ?)
-                        ''',
-                        (product_id, raw_id, qty, qty, qty_expr),
-                    )
-            elif item_type == 'component':
-                comp_ids = request.form.getlist('component_ids[]')
-                comp_qtys = request.form.getlist('component_quantities[]')
-                for comp_id, comp_qty in zip(comp_ids, comp_qtys):
-                    qty, qty_expr = _parse_bom_quantity_input(comp_qty)
-                    cursor.execute(
-                        'SELECT id FROM bom WHERE product_id = ? AND component_product_id = ?',
-                        (product_id, comp_id),
-                    )
-                    row = cursor.fetchone()
-                    if row:
-                        cursor.execute(
-                            'UPDATE bom SET quantity_per_box = ?, quantity_per_box_expr = ? WHERE id = ?',
-                            (qty, qty_expr, row['id']),
-                        )
+                """, (product_id, raw['code'])).fetchone()
+                if duplicate:
+                    raise ValueError('이미 등록된 원초 코드입니다. 목록을 새로고침해 주세요.')
+                cursor.execute("""
+                    INSERT INTO bom (product_id, raw_material_id, sok_per_box, quantity_per_box, quantity_per_box_expr)
+                    VALUES (?, ?, ?, ?, '')
+                """, (product_id, raw_id, qty, qty))
+                saved += 1
+
+            for kind, prefix, column in [('material', 'mat', 'material_id'),
+                                         ('component', 'component', 'component_product_id')]:
+                if not batch and item_type != kind:
+                    continue
+                ids = form.getlist(prefix + '_ids[]')
+                quantities = form.getlist(prefix + '_quantities[]')
+                edits = form.getlist(prefix + '_edits[]') if batch else [''] * len(ids)
+                if len(ids) != len(quantities) or len(ids) != len(edits) or len(set(ids)) != len(ids):
+                    raise ValueError('선택한 항목과 사용량을 다시 확인해 주세요.')
+                for target, value, edit in zip(ids, quantities, edits):
+                    qty, expr = _parse_bom_quantity_input(value)
+                    if kind == 'material':
+                        candidate = cursor.execute("""
+                            SELECT id FROM materials WHERE id = ?
+                              AND (workplace IN (?, ?) OR workplace IS NULL)
+                        """, (target, workplace, SHARED_WORKPLACE)).fetchone()
                     else:
-                        cursor.execute(
-                            '''
-                            INSERT INTO bom (product_id, component_product_id, quantity_per_box, quantity_per_box_expr)
-                            VALUES (?, ?, ?, ?)
-                            ''',
-                            (product_id, comp_id, qty, qty_expr),
-                        )
-            else:
-                mat_ids = request.form.getlist('mat_ids[]')
-                mat_qtys = request.form.getlist('mat_quantities[]')
-                for m_id, m_qty in zip(mat_ids, mat_qtys):
-                    qty, qty_expr = _parse_bom_quantity_input(m_qty)
-                    cursor.execute('SELECT id FROM bom WHERE product_id = ? AND material_id = ?', (product_id, m_id))
-                    row = cursor.fetchone()
+                        candidate = cursor.execute("""
+                            SELECT id FROM products WHERE id = ? AND workplace = ?
+                              AND set_item_type = 'semi' AND id != ?
+                        """, (target, workplace, product_id)).fetchone()
+                    if not candidate:
+                        raise ValueError('현재 작업장에서 사용할 수 없는 품목입니다.')
+                    row = cursor.execute(
+                        f'SELECT id FROM bom WHERE product_id = ? AND {column} = ?',
+                        (product_id, target),
+                    ).fetchone()
+                    if batch and (str(row['id']) if row else '') != edit:
+                        raise ValueError('등록 상태가 변경되었습니다. 새로고침 후 다시 확인해 주세요.')
                     if row:
-                        cursor.execute('UPDATE bom SET quantity_per_box = ?, quantity_per_box_expr = ? WHERE id = ?', (qty, qty_expr, row['id']))
+                        cursor.execute('UPDATE bom SET quantity_per_box = ?, quantity_per_box_expr = ? WHERE id = ?',
+                                       (qty, expr, row['id']))
                     else:
-                        cursor.execute('INSERT INTO bom (product_id, material_id, quantity_per_box, quantity_per_box_expr) VALUES (?, ?, ?, ?)', (product_id, m_id, qty, qty_expr))
+                        cursor.execute(f'INSERT INTO bom (product_id, {column}, quantity_per_box, quantity_per_box_expr) VALUES (?, ?, ?, ?)',
+                                       (product_id, target, qty, expr))
+                    saved += 1
+            if not saved:
+                raise ValueError('추가할 품목을 선택해 주세요.')
             _sync_product_selected_silica(cursor, product_id)
-    except ValueError as e:
-        return f"<meta charset='utf-8'><script>alert({e.args[0]!r}); history.back();</script>"
-    except Exception as e:
-        return f"DB ?ㅻ쪟: {e}", 500
-    return redirect(_product_bom_url(product_id, request.form.get('return_to')))
+            _sync_product_selected_pouch(cursor, product_id)
+    except ValueError as error:
+        if batch:
+            return {'error': str(error)}, 400
+        return str(error), 400
+    if batch:
+        return {'saved': saved}
+    return redirect(_product_bom_url(product_id, form.get('return_to')))
+
 
 @bp.route('/products/<int:product_id>/bom/add-multi', methods=['POST'])
 @role_required('production')
@@ -1060,17 +1075,22 @@ def delete_bom_item(bom_id):
             SELECT b.product_id, b.material_id, COALESCE(m.category, '') AS category
                  , b.component_product_id
             FROM bom b
+            JOIN products p ON p.id = b.product_id
             LEFT JOIN materials m ON m.id = b.material_id
-            WHERE b.id = ?
+            WHERE b.id = ? AND p.workplace = ?
             ''',
-            (bom_id,),
+            (bom_id, get_workplace()),
         )
         result = cursor.fetchone()
-        product_id = result['product_id'] if result else None
+        if not result:
+            return redirect(url_for('products.products'))
+        product_id = result['product_id']
 
         cursor.execute('DELETE FROM bom WHERE id = ?', (bom_id,))
-        if result and (result['category'] or '') == '실리카' and product_id:
+        if result['category'] == '실리카':
             _sync_product_selected_silica(cursor, product_id)
+        elif result['category'] == '파우치':
+            _sync_product_selected_pouch(cursor, product_id)
 
     if product_id:
         return redirect(_product_bom_url(product_id, request.form.get('return_to')))
@@ -1090,9 +1110,9 @@ def update_bom_item(bom_id):
                        p.sok_per_box as product_sok_per_box
                 FROM bom b
                 JOIN products p ON p.id = b.product_id
-                WHERE b.id = ?
+                WHERE b.id = ? AND p.workplace = ?
                 ''',
-                (bom_id,),
+                (bom_id, get_workplace()),
             )
             bom = cursor.fetchone()
             if not bom:
@@ -1119,7 +1139,7 @@ def update_bom_item(bom_id):
             if bom['raw_material_id']:
                 new_raw_id = request.form.get('raw_material_id', type=int)
                 if not new_raw_id:
-                    return "<script>alert('?먯큹瑜??좏깮?댁＜?몄슂.');history.back();</script>"
+                    return "<script>alert('원초를 선택해 주세요.');history.back();</script>"
 
                 cursor.execute(
                     '''
@@ -1131,7 +1151,7 @@ def update_bom_item(bom_id):
                 )
                 target = cursor.fetchone()
                 if not target:
-                    return "<script>alert('?좏깮???먯큹瑜?李얠쓣 ???놁뒿?덈떎.');history.back();</script>"
+                    return "<script>alert('선택한 원초를 찾을 수 없습니다.');history.back();</script>"
                 target_code = target['code']
 
                 cursor.execute(
@@ -1157,16 +1177,11 @@ def update_bom_item(bom_id):
                     raw_qty = 0
 
                 if dup:
-                    cursor.execute(
-                        'UPDATE bom SET raw_material_id = ?, sok_per_box = ?, quantity_per_box = ? WHERE id = ?',
-                        (new_raw_id, raw_qty, raw_qty, dup['id']),
-                    )
-                    cursor.execute('DELETE FROM bom WHERE id = ?', (bom_id,))
-                else:
-                    cursor.execute(
-                        'UPDATE bom SET raw_material_id = ?, sok_per_box = ?, quantity_per_box = ? WHERE id = ?',
-                        (new_raw_id, raw_qty, raw_qty, bom_id),
-                    )
+                    return "<script>alert('이미 등록된 원초 코드입니다. 다른 원초를 선택해 주세요.');history.back();</script>"
+                cursor.execute(
+                    'UPDATE bom SET raw_material_id = ?, sok_per_box = ?, quantity_per_box = ? WHERE id = ?',
+                    (new_raw_id, raw_qty, raw_qty, bom_id),
+                )
 
                 return redirect(_product_bom_url(product_id, request.form.get('return_to')))
 
